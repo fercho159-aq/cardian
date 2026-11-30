@@ -10,6 +10,7 @@ const { ok, error, cuerpo, query, seguro, ahora } = require('./_lib/http');
 
 const B = require('./_lib/bitacora');
 const MAX = 4 * 1024 * 1024;
+const dur = v => (String(v || '').match(/^\d{1,3}:\d{2}$/) || ['audio'])[0];
 
 function leerBinario(req) {
   if (Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
@@ -27,7 +28,18 @@ async function permiso(u, jid) {
   return { lead };
 }
 
-async function huella(lead, u, nombre, jid) {
+async function huella(lead, u, nombre, jid, voz) {
+  const quien = (lead && (lead.nombre || lead.tel)) || jid || 'un cliente';
+  if (voz) {
+    await B.anotar(u, 'WhatsApp', 'Le mandó una nota de voz (' + voz + ') a ' + quien, jid);
+    if (lead) await store.actualizar('leads', lista => {
+      const L = lista.find(x => x.id === lead.id); if (!L) return;
+      (L.historial = L.historial || []).push({ cuando: ahora(), quien: u.nombre, que: 'Mandó una nota de voz por WhatsApp (' + voz + ')' });
+      L.ultimoMensaje = { cuando: ahora(), texto: '🎤 Nota de voz', from: 'me' };
+      if (L.estado === 'nuevo') L.estado = 'contactado';
+    });
+    return;
+  }
   await B.anotar(u, 'WhatsApp', 'Le mandó el archivo «' + String(nombre || 'archivo').slice(0, 120) + '» a ' + ((lead && (lead.nombre || lead.tel)) || jid || 'un cliente'), jid);
   if (!lead) return;
   await store.actualizar('leads', lista => {
@@ -52,9 +64,9 @@ module.exports = seguro(async (req, res) => {
     if (!buffer || !buffer.length) return error(res, 400, 'El archivo está vacío');
     if (buffer.length > MAX) return error(res, 413, 'El archivo pesa más de 4 MB');
     const nombre = String(q.nombre || 'archivo').slice(0, 120);
-    try { await wa.enviarArchivo(jid, { buffer, mimetype: String(q.tipo || 'application/octet-stream').slice(0, 100), nombre, caption: q.caption ? String(q.caption).slice(0, 1000) : '' }); }
+    try { await wa.enviarArchivo(jid, { buffer, mimetype: String(q.tipo || 'application/octet-stream').slice(0, 100), nombre, caption: q.caption ? String(q.caption).slice(0, 1000) : '', kind: q.kind === 'voice' ? 'voice' : undefined }); }
     catch (e) { return error(res, 502, 'WhatsApp no aceptó el archivo: ' + e.message); }
-    await huella(p.lead, u, nombre, jid);
+    await huella(p.lead, u, nombre, jid, q.kind === 'voice' ? dur(q.voz) : '');
     return ok(res, { ok: true });
   }
 
@@ -65,6 +77,6 @@ module.exports = seguro(async (req, res) => {
     try { return ok(res, await wa.boletoSubida(jid)); }
     catch (e) { return error(res, 502, 'No se pudo preparar la subida: ' + e.message); }
   }
-  if (q.accion === 'registro') { await huella(p.lead, u, b.nombre, jid); return ok(res, { ok: true }); }
+  if (q.accion === 'registro') { await huella(p.lead, u, b.nombre, jid, b.voz ? dur(b.voz) : ''); return ok(res, { ok: true }); }
   return error(res, 400, 'Acción desconocida');
 });

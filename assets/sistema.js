@@ -47,7 +47,7 @@
     const h = await huellaServidor();
     if (!h || h === huella0) return false;
     const escribiendo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (!forzar && ($('#modal') || escribiendo)) return false;
+    if (waOcupado() || (!forzar && ($('#modal') || escribiendo))) return false;
     location.reload(); return true;
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizarSiHayVersion(false); });
@@ -977,7 +977,7 @@
   // si el navegador no puede llegar ahí (CORS), lo pasa por /api/wa-archivo (máx. 4 MB).
   // Antes de subir directo se prueba CORS con un OPTIONS: si el servidor no lo permite, el navegador lo corta sin
   // mandar nada, y así nunca se manda el archivo dos veces (un POST sin CORS sí llegaría aunque no se pueda leer la respuesta).
-  async function waEnviarArchivo(jid, file, pie) {
+  async function waEnviarArchivo(jid, file, pie, opc = {}) {
     // El servidor de WhatsApp lee mal los nombres con acentos («CatÃ¡logo»): se mandan sin acentos.
     const limpioN = String(file.name || 'archivo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w. ()-]/g, '-');
     if (limpioN !== file.name) file = new File([file], limpioN, { type: file.type });
@@ -985,18 +985,132 @@
     try { g = await api('/api/wa-archivo?accion=boleto', { jid }); await fetch(g.url, { method: 'OPTIONS' }); }
     catch (e) { g = null; }
     if (g) {
-      const fd = new FormData(); if (pie) fd.append('caption', pie); fd.append('file', file, file.name);
+      const fd = new FormData(); if (pie) fd.append('caption', pie); if (opc.voz) fd.append('kind', 'voice'); fd.append('file', file, file.name);
       const r = await fetch(g.url, { method: 'POST', body: fd });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('WhatsApp no aceptó el archivo: ' + (j.error || 'error ' + r.status)); }
-      api('/api/wa-archivo?accion=registro', { jid, nombre: file.name }).catch(() => {});
+      api('/api/wa-archivo?accion=registro', { jid, nombre: file.name, voz: opc.voz }).catch(() => {});
       return;
     }
     if (file.size > 4 * 1048576) throw new Error('El archivo pesa más de 4 MB. Mándalo más ligero o desde el WhatsApp del negocio.');
     const qs = new URLSearchParams({ accion: 'enviar', jid, nombre: file.name, tipo: file.type || 'application/octet-stream', caption: pie || '' });
+    if (opc.voz) { qs.set('kind', 'voice'); qs.set('voz', opc.voz); }
     const r = await fetch('/api/wa-archivo?' + qs, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'No se pudo enviar el archivo');
   }
+  // ───────── Notas de voz (grabar como en WhatsApp) ─────────
+  // Micrófono → pide permiso → graba; se puede pausar para oírla, seguir, borrarla o enviarla. Mientras hay una
+  // grabación la bandeja no se redibuja (se perdería). Al salir del chat o cerrar sesión se descarta y se suelta el micrófono.
+  const GRAB = { estado: '', rec: null, stream: null, trozos: [], jid: null, ms: 0, desde: 0, timer: null, ctx: null, ana: null, cuadro: 0, mime: '', blob: null, url: null };
+  const GRAB_MAX = 10 * 60 * 1000; // 10 minutos
+  const grabActiva = () => !!GRAB.estado && GRAB.estado !== 'pidiendo';
+  const waOcupado = () => !!GRAB.estado || [...document.querySelectorAll('.wa-msg audio')].some(a => !a.paused);
+  const mmss = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const grabMs = () => GRAB.ms + (GRAB.estado === 'grabando' ? Date.now() - GRAB.desde : 0);
+  const grabMime = () => ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  function grabSoltar() {
+    clearInterval(GRAB.timer); cancelAnimationFrame(GRAB.cuadro);
+    if (GRAB.stream) GRAB.stream.getTracks().forEach(t => t.stop());
+    if (GRAB.ctx) GRAB.ctx.close().catch(() => {});
+    GRAB.stream = GRAB.ctx = GRAB.ana = GRAB.timer = null;
+  }
+  function grabCancelar() {
+    if (GRAB.rec) { GRAB.rec.ondataavailable = GRAB.rec.onstop = null; try { if (GRAB.rec.state !== 'inactive') GRAB.rec.stop(); } catch (e) { /* ya estaba detenida */ } }
+    grabSoltar(); if (GRAB.url) URL.revokeObjectURL(GRAB.url);
+    Object.assign(GRAB, { estado: '', rec: null, trozos: [], jid: null, ms: 0, blob: null, url: null });
+    const g = $('#waGrab'); if (g) g.remove(); const f = $('#waForm'); if (f) f.hidden = false;
+  }
+  async function grabEmpezar() {
+    if (GRAB.estado || !S.wa.activo) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return toast('Este navegador no permite grabar. Usa Chrome, Edge o Safari actualizado.');
+    const jid = S.wa.activo; GRAB.estado = 'pidiendo';
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) {
+      GRAB.estado = '';
+      return toast(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'No hay permiso para el micrófono. Toca el candado junto a la dirección y permite «Micrófono».'
+        : e.name === 'NotFoundError' ? 'No se encontró un micrófono en este equipo.' : e.name === 'NotReadableError' ? 'Otro programa está usando el micrófono. Ciérralo e intenta de nuevo.' : 'No se pudo usar el micrófono.');
+    }
+    // mientras respondía el permiso pudo cambiar de chat o de pantalla
+    if (ruta() !== 'whatsapp' || S.wa.activo !== jid || !$('#waForm')) { stream.getTracks().forEach(t => t.stop()); GRAB.estado = ''; return; }
+    try {
+      GRAB.mime = grabMime();
+      GRAB.rec = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 32000 }, GRAB.mime ? { mimeType: GRAB.mime } : {}));
+    } catch (e) { stream.getTracks().forEach(t => t.stop()); GRAB.estado = ''; return toast('Este equipo no puede grabar audio.'); }
+    Object.assign(GRAB, { stream, trozos: [], jid, ms: 0, desde: Date.now(), blob: null, url: null, estado: 'grabando' });
+    GRAB.rec.ondataavailable = e => { if (e.data && e.data.size) GRAB.trozos.push(e.data); };
+    GRAB.rec.start(500);
+    try { const C = window.AudioContext || window.webkitAudioContext; GRAB.ctx = new C(); GRAB.ana = GRAB.ctx.createAnalyser(); GRAB.ana.fftSize = 512; GRAB.ctx.createMediaStreamSource(stream).connect(GRAB.ana); } catch (e) { GRAB.ana = null; }
+    const f = $('#waForm'); f.hidden = true;
+    f.insertAdjacentHTML('afterend', '<div class="wa-grab" id="waGrab"><button type="button" class="g" data-g="borrar" title="Borrar la grabación"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></svg></button><i class="punto"></i><time id="grT">0:00</time><canvas id="grOnda" width="520" height="56"></canvas><audio id="grOir" controls hidden></audio><button type="button" class="g" data-g="pausa" title="Pausar"></button><button type="button" class="g ok" data-g="enviar" title="Enviar nota de voz"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8z" fill="currentColor" stroke="none"/></svg></button></div>');
+    $$('#waGrab [data-g]').forEach(b => b.onclick = () => ({ borrar: grabBorrar, pausa: grabPausa, enviar: grabEnviar })[b.dataset.g]());
+    grabPintar(); grabOnda();
+    GRAB.timer = setInterval(() => { const t = $('#grT'); if (t) t.textContent = mmss(grabMs()); if (GRAB.estado === 'grabando' && grabMs() >= GRAB_MAX) { grabPausa(); toast('Llegaste a 10 minutos: escúchala y envíala.'); } }, 200);
+  }
+  const ICO_PAUSA = '<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3"/></svg>';
+  const ICO_MIC = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
+  function grabPintar() {
+    const g = $('#waGrab'); if (!g) return; g.dataset.estado = GRAB.estado;
+    const p = $('[data-g="pausa"]', g);
+    p.innerHTML = GRAB.estado === 'grabando' ? ICO_PAUSA : ICO_MIC; p.title = GRAB.estado === 'grabando' ? 'Pausar y escuchar' : 'Seguir grabando';
+    p.hidden = !GRAB.rec || GRAB.rec.state === 'inactive';
+    $$('.g', g).forEach(b => { b.disabled = GRAB.estado === 'enviando'; });
+  }
+  // Onda en vivo con el volumen del micrófono
+  function grabOnda() {
+    const c = $('#grOnda'); if (!c || !GRAB.ana) return;
+    const x = c.getContext('2d'), N = 65, barras = new Array(N).fill(0), d = new Uint8Array(GRAB.ana.fftSize); let ultimo = 0;
+    const paso = t => {
+      if (!GRAB.ana || !c.isConnected) return;
+      if (GRAB.estado === 'grabando' && t - ultimo > 70) {
+        ultimo = t; GRAB.ana.getByteTimeDomainData(d); let pico = 0; for (const v of d) pico = Math.max(pico, Math.abs(v - 128));
+        barras.shift(); barras.push(Math.min(1, pico / 70));
+        x.clearRect(0, 0, c.width, c.height); x.fillStyle = '#54656f';
+        barras.forEach((b, i) => { const h = Math.max(5, b * c.height); x.fillRect(i * 8, (c.height - h) / 2, 4, h); });
+      }
+      GRAB.cuadro = requestAnimationFrame(paso);
+    };
+    GRAB.cuadro = requestAnimationFrame(paso);
+  }
+  const grabBlob = () => new Blob(GRAB.trozos, { type: (GRAB.rec && GRAB.rec.mimeType) || GRAB.mime || 'audio/webm' });
+  function grabOirMostrar() {
+    const a = $('#grOir'); if (!a) return; if (GRAB.url) URL.revokeObjectURL(GRAB.url);
+    GRAB.url = URL.createObjectURL(GRAB.blob || grabBlob()); a.src = GRAB.url; a.hidden = false; $('#grOnda').hidden = true;
+    // Chrome no guarda la duración al grabar: al saltar al final la calcula
+    a.onloadedmetadata = () => { if (a.duration === Infinity) { a.ontimeupdate = () => { a.ontimeupdate = null; a.currentTime = 0; }; a.currentTime = 1e7; } };
+    a.onerror = () => { a.hidden = true; $('#grOnda').hidden = false; }; // algunos navegadores no reproducen una grabación a medias
+  }
+  async function grabPausa() {
+    if (GRAB.estado === 'grabando') {
+      GRAB.ms = grabMs(); GRAB.estado = 'pausa'; GRAB.rec.pause(); try { GRAB.rec.requestData(); } catch (e) { /* ya entregó todo */ }
+      grabPintar(); await new Promise(r => setTimeout(r, 250)); if (GRAB.estado === 'pausa') grabOirMostrar();
+    } else if (GRAB.estado === 'pausa' && GRAB.rec.state === 'paused') {
+      if (grabMs() >= GRAB_MAX) return toast('Ya son 10 minutos. Envíala y graba otra.');
+      const a = $('#grOir'); a.pause(); a.hidden = true; $('#grOnda').hidden = false;
+      GRAB.rec.resume(); GRAB.desde = Date.now(); GRAB.estado = 'grabando'; grabPintar();
+    }
+  }
+  function grabBorrar() { if (grabMs() > 5000 && !confirm('¿Borrar esta nota de voz?')) return; grabCancelar(); vistaWhatsApp(); }
+  async function grabEnviar() {
+    if (GRAB.estado === 'enviando' || !grabActiva()) return;
+    const ms = grabMs(); if (ms < 800) return toast('La nota de voz es muy corta.');
+    const a = $('#grOir'); if (a) a.pause();
+    GRAB.ms = ms; GRAB.estado = 'enviando'; grabPintar();
+    try {
+      if (!GRAB.blob) {
+        if (GRAB.rec.state !== 'inactive') await new Promise(r => { GRAB.rec.onstop = r; GRAB.rec.stop(); });
+        GRAB.blob = grabBlob(); grabSoltar();
+      }
+      const tipo = GRAB.blob.type.split(';')[0], ext = /ogg/.test(tipo) ? 'ogg' : /mp4/.test(tipo) ? 'm4a' : 'webm';
+      await waEnviarArchivo(GRAB.jid, new File([GRAB.blob], 'nota-de-voz.' + ext, { type: tipo }), '', { voz: mmss(ms) });
+      const jid = GRAB.jid; grabCancelar(); toast('Nota de voz enviada');
+      await Promise.all([waCargarMensajes(jid), waCargarChats()]); vistaWhatsApp();
+    } catch (e) {
+      // no se pierde: queda lista para oírla, reintentar o borrarla
+      GRAB.estado = 'pausa'; grabPintar(); if (GRAB.blob) grabOirMostrar(); toast(!e.message || /fetch|network|load failed/i.test(e.message) ? 'No se pudo enviar, revisa tu internet. La nota sigue aquí: toca enviar otra vez.' : e.message);
+    }
+  }
+
   // ───────── Respuestas rápidas ─────────
   // Al elegir una, su texto llena la caja ({nombre} → nombre del cliente, {vendedor} → quien escribe) y su archivo
   // queda listo para enviarse junto con el mensaje. Se pueden editar antes de enviar.
@@ -1088,6 +1202,8 @@
   const waSepDia = ts => { if (!ts) return ''; const d = new Date(ts * 1000); const hoy = new Date(); const ayer = new Date(); ayer.setDate(hoy.getDate() - 1); if (d.toDateString() === hoy.toDateString()) return 'HOY'; if (d.toDateString() === ayer.toDateString()) return 'AYER'; return d.toLocaleDateString('es-MX', d.getFullYear() === hoy.getFullYear() ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(); };
 
   function vistaWhatsApp() {
+    if (grabActiva() && $('#waGrab')) return; // hay una nota de voz en curso: redibujar la perdería
+    const huellaMs = l => l.length + '|' + ((l[l.length - 1] || {}).id || ''); S.wa.pintado = huellaMs(S.wa.mensajes || []);
     const estado = S.wa.account && S.wa.account.estado;
     if (!S.wa.waEnabled) {
       shell(`<div class="box wa-nolink">
@@ -1151,7 +1267,9 @@
         const st = m.status ? ` data-st="${esc(m.status)}"` : '';
         const sender = (!m.fromMe && m.remitente) ? `<span class="sender">${esc(m.remitente)}</span>` : '';
         const TIPO_M = { image: '📷 Foto', video: '🎬 Video', audio: '🎤 Audio', voice: '🎤 Nota de voz', document: '📄 Documento', sticker: 'Sticker' };
-        const txt = (m.tipo ? '<span class="tipo">' + esc(TIPO_M[m.tipo] || m.tipo) + '</span>' + (m.texto ? '<br>' : '') : '') + esc(m.texto || '');
+        const esAudio = (m.tipo === 'audio' || m.tipo === 'voice') && m.id;
+        const srcA = esAudio ? '/api/wa-media?jid=' + encodeURIComponent(active.jid) + '&id=' + encodeURIComponent(m.id) : '';
+        const txt = esAudio ? `<span class="tipo">${TIPO_M[m.tipo]}</span><audio controls preload="none" src="${esc(srcA)}" data-dl="${esc(srcA)}&amp;dl=1"></audio>${m.texto ? '<br>' + esc(m.texto) : ''}` : (m.tipo ? '<span class="tipo">' + esc(TIPO_M[m.tipo] || m.tipo) + '</span>' + (m.texto ? '<br>' : '') : '') + esc(m.texto || '');
         hilo += `<div class="wa-msg ${quien}"${st}>${sender}${txt}<span class="meta">${m.hora ? new Date(m.hora * 1000).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>`;
       });
       if (!hilo) hilo = `<div class="wa-msgs-vacio">Sin mensajes en este chat</div>`;
@@ -1170,7 +1288,7 @@
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
-        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><textarea id="waTxt" rows="1" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button class="btn wa" type="submit" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
+        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><textarea id="waTxt" rows="1" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
       </div>`;
     }
 
@@ -1205,6 +1323,7 @@
     const sl = $('[data-sinleads]'); if (sl) sl.onclick = () => { S.wa.sinLeads = !S.wa.sinLeads; vistaWhatsApp(); };
     const vj = $('[data-viejos]'); if (vj) vj.onclick = () => { S.wa.verViejos = !S.wa.verViejos; vistaWhatsApp(); };
     $$('[data-jid]').forEach(el => el.onclick = async () => {
+      if (grabActiva()) return toast('Primero envía o borra la nota de voz que estás grabando.');
       S.wa.activo = el.dataset.jid; S.wa.mensajes = [];
       vistaWhatsApp();
       await waCargarMensajes(S.wa.activo);
@@ -1213,17 +1332,17 @@
       clearInterval(waTimers.msgs);
       waTimers.msgs = setInterval(async () => {
         if (ruta() !== 'whatsapp' || !S.wa.activo) { clearInterval(waTimers.msgs); return; }
-        const before = S.wa.mensajes.length;
         await waCargarMensajes(S.wa.activo);
         const esc2 = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
-        if (S.wa.mensajes.length !== before && !esc2) vistaWhatsApp();
+        const l = S.wa.mensajes || []; if (l.length + '|' + ((l[l.length - 1] || {}).id || '') !== S.wa.pintado && !esc2 && !waOcupado()) vistaWhatsApp();
       }, 6000);
     });
     const rf = $('#waRefresh'); if (rf) rf.onclick = async () => { await Promise.all([waCargarChats(), waSync()]); vistaWhatsApp(); };
-    const bk = $('#waBack'); if (bk) bk.onclick = () => { S.wa.activo = null; clearInterval(waTimers.msgs); vistaWhatsApp(); };
+    const bk = $('#waBack'); if (bk) bk.onclick = () => { if (grabActiva()) return toast('Primero envía o borra la nota de voz que estás grabando.'); S.wa.activo = null; clearInterval(waTimers.msgs); vistaWhatsApp(); };
 
     // Scroll al final de los mensajes
     const ml = $('#waMsgs'); if (ml) ml.scrollTop = ml.scrollHeight;
+    $$('.wa-msg audio').forEach(a => { a.onerror = () => { const d = document.createElement('a'); d.href = a.dataset.dl; d.className = 'wa-dl'; d.textContent = 'No se pudo reproducir aquí · Descargar'; a.replaceWith(d); }; a.onplay = () => $$('.wa-msg audio').forEach(o => { if (o !== a) o.pause(); }); });
 
     // Enviar
     const form = $('#waForm');
@@ -1231,7 +1350,9 @@
       const ta = $('#waTxt'); const jidAct = S.wa.activo;
       const alto = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
       if (S.wa.borrador[jidAct]) { ta.value = S.wa.borrador[jidAct]; alto(); }
-      ta.oninput = () => { alto(); S.wa.borrador[jidAct] = ta.value; const m = ta.value.match(/^\/(\S*)$/); if (m) rrAbrir(m[1]); else if (S.wa.rr !== null && !$('#waRR').hidden && ta.value.startsWith('/') === false && S.wa.rr.desdeBarra) rrCerrar(); };
+      const micOEnviar = () => { const hay = !!ta.value.trim() || !!S.wa.adjunto[jidAct]; $('#waMic').hidden = hay; $('#waEnv').hidden = !hay; };
+      micOEnviar(); $('#waMic').onclick = grabEmpezar;
+      ta.oninput = () => { alto(); micOEnviar(); S.wa.borrador[jidAct] = ta.value; const m = ta.value.match(/^\/(\S*)$/); if (m) rrAbrir(m[1]); else if (S.wa.rr !== null && !$('#waRR').hidden && ta.value.startsWith('/') === false && S.wa.rr.desdeBarra) rrCerrar(); };
       ta.onkeydown = e => {
         if (!$('#waRR').hidden && S.wa.rr && S.wa.rr.desdeBarra && (e.key === 'Enter' || e.key === 'Tab')) { const p = $('#waRR [data-rr]'); if (p) { e.preventDefault(); p.click(); return; } }
         if (e.key === 'Escape') { rrCerrar(); return; }
@@ -1304,16 +1425,16 @@
       if (ruta() !== 'whatsapp') { waStop(); return; }
       await Promise.all([waCargarChats(), waSync()]);
       const escribiendo = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
-      if (!escribiendo) vistaWhatsApp();
+      if (!escribiendo && !waOcupado()) vistaWhatsApp();
     }, 15000);
   }
 
   // ───────── router ─────────
   function render() {
-    if (!S.yo) return vistaLogin();
+    if (!S.yo) { grabCancelar(); return vistaLogin(); }
     const r = ruta();
     // Si se sale de WhatsApp, para los timers
-    if (r !== 'whatsapp') waStop();
+    if (r !== 'whatsapp') { waStop(); grabCancelar(); }
     // El admin de atención solo entra a Muebles, Leads, WhatsApp y Mi cuenta.
     if (sup() && !SOLO_SUP.includes(r)) { location.replace('#/muebles'); return; }
     const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: admin() ? vistaCupones : vistaHoy, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
@@ -1350,7 +1471,7 @@
       try { await cargar(); } catch (e) { return; }
       revisar();
       const escribiendo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-      if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales') render();
+      if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales' && !waOcupado()) render();
     }, 30000);
   })();
 })();

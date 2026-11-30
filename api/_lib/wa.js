@@ -86,11 +86,12 @@ async function boletoSubida(jid) {
   const r = await llamar(`/api/accounts/${encodeURIComponent(ACCOUNT)}/upload-grant`, { method: 'POST', body: { jid } });
   return { url: URL_ + '/api/upload/' + encodeURIComponent(r.token), expira: r.expires_in };
 }
-async function enviarArchivo(jid, { buffer, mimetype, nombre, caption }) {
+async function enviarArchivo(jid, { buffer, mimetype, nombre, caption, kind }) {
   if (!waEnabled) sinConfig();
   const fd = new FormData();
   fd.append('jid', jid);
   if (caption) fd.append('caption', String(caption).slice(0, 4000));
+  if (kind) fd.append('kind', kind); // 'voice' → el servidor la convierte a nota de voz (ogg/opus)
   fd.append('file', new Blob([buffer], { type: mimetype || 'application/octet-stream' }), nombre || 'archivo');
   const r = await fetch(URL_ + `/api/accounts/${encodeURIComponent(ACCOUNT)}/send-media`, {
     method: 'POST', headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS }, body: fd, signal: AbortSignal.timeout(25000), cache: 'no-store',
@@ -98,6 +99,14 @@ async function enviarArchivo(jid, { buffer, mimetype, nombre, caption }) {
   const txt = await r.text(); let j; try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = txt; }
   if (!r.ok) throw new Error('WA ' + r.status + ': ' + ((j && j.error) || 'no se pudo enviar el archivo'));
   return j;
+}
+
+// Descarga el archivo de un mensaje (para oír audios en el chat). Devuelve { buffer, tipo }.
+async function media(jid, msgId) {
+  if (!waEnabled) sinConfig();
+  const r = await fetch(URL_ + `/api/accounts/${encodeURIComponent(ACCOUNT)}/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, { headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
+  if (!r.ok) { const e = new Error('WA ' + r.status); e.status = r.status; throw e; }
+  return { buffer: Buffer.from(await r.arrayBuffer()), tipo: r.headers.get('content-type') || 'application/octet-stream' };
 }
 
 // URL pública del avatar (la pintamos desde el navegador; el servidor sirve PNG/JPG).
@@ -130,4 +139,4 @@ function jidDeTel(tel10) {
   return '52' + d + '@s.whatsapp.net';
 }
 
-module.exports = { leadDeChat, puedeAtender, waEnabled, cuentas, miCuenta, chats, mensajes, enviar, boletoSubida, enviarArchivo, avatarUrl, telDeJid, jidDeTel, ACCOUNT, ACT_AS, URL_ };
+module.exports = { leadDeChat, puedeAtender, waEnabled, cuentas, miCuenta, chats, mensajes, enviar, boletoSubida, enviarArchivo, media, avatarUrl, telDeJid, jidDeTel, ACCOUNT, ACT_AS, URL_ };
