@@ -17,6 +17,7 @@
   const ORIGEN_ADMIN = ['sitio', 'mercado-pago', 'mercado-libre'];
   const METODOS = ['efectivo', 'transferencia', 'tarjeta', 'mercado-pago', 'mercado-libre', 'deposito', 'otro'];
   let S = { yo: null, ventas: [], leads: [], usuarios: [], sucursales: [], ajustes: {}, catalogo: null, filtros: {}, wa: { chats: [], account: null, waEnabled: false, activo: null, mensajes: [], busca: '', fEstado: '', fVend: '', sinLeads: false, borrador: {}, adjunto: {}, rr: null } };
+  try { const b = JSON.parse(sessionStorage.getItem('cardian_borradores') || 'null'); if (b) { S.wa.borrador = b; sessionStorage.removeItem('cardian_borradores'); } } catch (e) { /* sin almacenamiento */ }
   // timers del panel WhatsApp (bandeja + chat activo) para parar polling al salir
   let waTimers = { lista: null, msgs: null };
   function waStop() { clearInterval(waTimers.lista); clearInterval(waTimers.msgs); waTimers.lista = waTimers.msgs = null; }
@@ -47,8 +48,17 @@
     const h = await huellaServidor();
     if (!h || h === huella0) return false;
     const escribiendo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (waOcupado() || (!forzar && ($('#modal') || escribiendo))) return false;
-    location.reload(); return true;
+    if (waOcupado() || (!forzar && ($('#modal') || escribiendo))) { avisoVersion(); return false; }
+    recargar(); return true;
+  }
+  // Guarda los borradores del chat de WhatsApp antes de recargar y los recupera al volver.
+  function recargar() { try { if (S.wa && S.wa.borrador) sessionStorage.setItem('cardian_borradores', JSON.stringify(S.wa.borrador)); } catch (e) { /* sin almacenamiento */ } location.reload(); }
+  function avisoVersion() {
+    if (document.getElementById('avisoVer')) return;
+    const d = document.createElement('div'); d.id = 'avisoVer'; d.className = 'aviso-ver';
+    d.innerHTML = '<span>Hay una versión nueva del sistema.</span><button type="button" class="btn sm">Actualizar</button>';
+    d.querySelector('button').onclick = () => { if (waOcupado()) return toast('Primero termina la nota de voz o el audio.'); recargar(); };
+    document.body.appendChild(d);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizarSiHayVersion(false); });
   const admin = () => S.yo && S.yo.rol === 'admin';

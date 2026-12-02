@@ -377,3 +377,7 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 .wa-rr .vid-lista .vid-env{margin-left:auto;flex:none;font-style:normal;background:#25d366;color:#fff;font-weight:600;font-size:12.5px;border-radius:999px;padding:6px 14px}
 .wa-rr .vid-lista span{flex:1;min-width:0}
 @media (max-width:700px){#waVid{padding:0 10px}#waVid .vid-txt{display:none}}
+
+/* Aviso de versión nueva */
+.aviso-ver{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:12px;background:#1c1712;color:#fff;border-radius:999px;padding:8px 8px 8px 18px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:14px;max-width:calc(100% - 24px)}
+.aviso-ver .btn{background:#e2bf76;color:#1c1712;border:0;white-space:nowrap}
