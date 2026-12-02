@@ -46,13 +46,13 @@ window.CARDIAN = (function () {
       desc: 'Nuestra sala más vendida. Modular en escuadra con un reposet y consola central con portavasos y compartimento. Tapizada en tela de alto tránsito sobre estructura de madera y espuma de alta densidad.',
       specs: [['Medidas', '2.60 × 3.60 m'], ['Reposet', '1 incluido'], ['Consola central', 'Con portavasos'], ['Colores', '6 a elegir']] },
 
-    { id: 'sala-africa', defaultColor: 'chocolate', cat: 'salas', name: 'Sala África', type: 'Juego 3-2-1 con reposet', price: 25000, stock: 'pedido', dias: 15,
+    { id: 'sala-africa', defaultColor: 'chocolate', cat: 'salas', name: 'Sala África', type: 'Juego 3-2-1, sillón con reposet', price: 25000, stock: 'pedido', dias: 15,
       imgs: ['img/sala-africa-321.jpg'], featured: true,
       tapiz: TAPIZ_SALAS, optLabel: 'Color de tapiz', varImgs: false,
       dims: { largo: 235, fondo: 95, alto: 100 }, bultos: 3, factor: 1.0,
-      short: 'Sofá, loveseat y sillón, los tres con reposet.',
-      desc: 'Juego de tres piezas con reposet en cada una: sofá, loveseat y sillón. La misma comodidad de la Sala modular África en formato de juego, ideal para salas rectangulares.',
-      specs: [['Sofá', '2.35 m'], ['Loveseat', '1.80 m'], ['Sillón', '95 cm'], ['Reposet', 'En las tres piezas'], ['Colores', '6 a elegir']] },
+      short: 'Sofá, loveseat y sillón individual con reposet.',
+      desc: 'Juego de tres piezas: sofá, loveseat y sillón individual con reposet. El mismo estilo de la Sala modular África en formato de juego, ideal para salas rectangulares.',
+      specs: [['Sofá', '2.35 m'], ['Loveseat', '1.80 m'], ['Sillón', '95 cm'], ['Reposet', 'Solo en el sillón individual'], ['Colores', '6 a elegir']] },
 
     { id: 'sala-tokio', defaultColor: 'cocoa', cat: 'salas', name: 'Sala Tokio', type: 'Juego 3-2-1 con reposet', price: 25000, stock: 'pedido', dias: 15,
       imgs: ['img/sala-tokio.jpg'], featured: true,
