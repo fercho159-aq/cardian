@@ -379,6 +379,15 @@
     { id: 'administrador', titulo: 'Administrador: equipo, chats y control de ventas', dur: '3:30', roles: ['admin'], desc: 'Dar de alta vendedores, repartir y asignar chats, ventas de Mercado Libre y el control de todo lo que se vende.' },
     { id: 'cupones', titulo: 'Cupones de descuento', dur: '2:29', roles: ['admin'], desc: 'Crear un cupón, compartirlo, ver cómo lo usa el cliente al pagar en la página y cuántas veces se ha usado.' },
   ];
+  // Videos para mandarle al cliente por WhatsApp (viven en /videos/ y en la página /ayuda).
+  const GUIAS_CLI = [
+    { id: 'comprar', titulo: 'Cómo comprar en la página', dur: '1:25' },
+    { id: 'oxxo', titulo: 'Cómo pagar en OXXO', dur: '1:01' },
+    { id: 'tarjeta', titulo: 'Pagar con tarjeta (a meses según tu tarjeta)', dur: '0:50' },
+    { id: 'cupon', titulo: 'Cómo usar un cupón de descuento', dur: '0:46' },
+    { id: 'envios', titulo: 'Envíos y entregas', dur: '0:41' },
+  ];
+  const guiaLiga = g => 'https://cardianmuebles.com/ayuda#' + g.id;
   function vistaTutoriales() {
     const rol = S.yo.rol || 'vendedor';
     const lista = TUTOS.filter(t => t.roles.includes(rol));
@@ -387,10 +396,18 @@
         <video controls preload="none" playsinline poster="/tutoriales/${t.id}.jpg" src="/tutoriales/${t.id}.mp4"></video>
         <div class="tb"><b>${esc(t.titulo)}</b><small>${t.dur} min${t.roles.length === 1 ? ' · solo administrador' : ''}</small><p>${esc(t.desc)}</p></div>
       </article>`).join('')}</div>
+      <h2 style="font-size:16px;margin:30px 0 6px">Videos para mandar a tus clientes</h2>
+      <p class="note" style="margin:0 0 12px">Cortos y en vertical. Copia la liga y pégala en WhatsApp, o descarga el video y mándalo como archivo.</p>
+      <div class="tutos guias-cli">${GUIAS_CLI.map(g => `<article class="tuto">
+        <video controls preload="none" playsinline poster="/videos/${g.id}.jpg" src="/videos/${g.id}.mp4"></video>
+        <div class="tb"><b>${esc(g.titulo)}</b><small>${g.dur} min · para clientes</small>
+          <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn gold sm" data-gcop="${g.id}">Copiar liga</button><a class="btn sm" href="/videos/${g.id}.mp4" download="Cardian - ${esc(g.titulo)}.mp4">Descargar</a></div></div>
+      </article>`).join('')}</div>
       <p class="note" style="margin-top:14px">Los videos están grabados con clientes y ventas de ejemplo. El sistema se sigue mejorando, así que algún botón puede verse un poco distinto; los pasos son los mismos.</p>`,
       'Tutoriales', admin() ? 'Videos cortos para aprender a usar el sistema. Tú ves todos; cada vendedor ve solo los de su panel.' : 'Videos cortos para aprender a usar tu panel.');
     // Al reproducir uno se pausan los demás.
     $$('.tuto video').forEach(v => v.addEventListener('play', () => $$('.tuto video').forEach(o => { if (o !== v) o.pause(); })));
+    $$('[data-gcop]').forEach(b => b.onclick = () => { const g = GUIAS_CLI.find(x => x.id === b.dataset.gcop); navigator.clipboard.writeText(g.titulo + ' (video): ' + guiaLiga(g)).then(() => toast('Liga copiada: pégala en WhatsApp'), () => toast('No se pudo copiar')); });
   }
 
   // ───────── Cupones y ofertas (solo administrador) ─────────
