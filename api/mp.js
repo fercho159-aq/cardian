@@ -32,13 +32,17 @@ async function manejar(req, res) {
     if (u.rol !== 'admin' && v.vendedorId !== u.id) return error(res, 403, 'Esta venta es de otro vendedor');
     if (M.saldo(v) <= 0) return error(res, 400, 'Esta venta ya está pagada');
     try {
-      // enlace por el saldo pendiente
-      const parcial = { ...v, lineas: [{ id: null, nombre: 'Pedido ' + v.folio + (M.pagado(v) ? ' (saldo)' : ''), colorNombre: '', qty: 1, unit: M.saldo(v) }], costoEnvio: 0, descuento: 0 };
+      // enlace por el saldo pendiente, o por una parte (anticipo o pagos en OXXO, que acepta hasta $10,000 por ficha)
+      const saldo = M.saldo(v), monto = b.monto ? Math.round(+b.monto) : saldo;
+      if (!(monto >= 10)) return error(res, 400, 'El monto mínimo es de $10');
+      if (monto > saldo) return error(res, 400, 'El monto es mayor que el saldo ($' + saldo.toLocaleString('es-MX') + ')');
+      const parte = monto < saldo ? ' (pago parcial de $' + monto.toLocaleString('es-MX') + ')' : M.pagado(v) ? ' (saldo)' : '';
+      const parcial = { ...v, lineas: [{ id: null, nombre: 'Pedido ' + v.folio + parte, colorNombre: '', qty: 1, unit: monto }], costoEnvio: 0, descuento: 0, iva: 0 };
       const pref = await MP.crearPreferencia(parcial, req);
       v.mp = { ...(v.mp || {}), preferenciaId: pref.id, enlace: pref.init_point, creado: new Date().toISOString() };
-      (v.historial = v.historial || []).push({ cuando: new Date().toISOString(), quien: u.nombre, que: 'Generó enlace de pago de Mercado Pago' });
+      (v.historial = v.historial || []).push({ cuando: new Date().toISOString(), quien: u.nombre, que: 'Generó enlace de pago de Mercado Pago por $' + monto.toLocaleString('es-MX') + (monto < saldo ? ' (parcial)' : '') });
       await store.set('ventas', ventas);
-      return ok(res, { url: pref.init_point });
+      return ok(res, { url: pref.init_point, monto });
     } catch (e) { return error(res, 500, 'Mercado Pago: ' + e.message); }
   }
   if (b.accion === 'sincronizar') {

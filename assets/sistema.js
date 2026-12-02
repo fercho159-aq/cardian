@@ -386,61 +386,230 @@
   }
 
   // ───────── Cupones y ofertas (solo administrador) ─────────
-  // Cupón: código que el cliente escribe al pagar en la página. Oferta: precio rebajado de un producto (se pone
-  // en Muebles → Editar / precio). El descuento del cupón lo calcula siempre el servidor.
-  const CUP_EST = { activo: ['Activo', 'pagado'], pausado: ['Pausado', 'origen'], vencido: ['Vencido', 'cancelado'], agotado: ['Agotado', 'cancelado'] };
-  const cupDesc = c => c.tipo === 'monto' ? fmt(c.valor) : c.valor + ' %';
-  const cupAlcance = a => { const D = window.CARDIAN; if (!a || a === 'todo') return 'Toda la tienda'; if (a.startsWith('cat:')) return 'Solo ' + ((D.categories.find(x => x.id === a.slice(4)) || {}).name || a.slice(4)).toLowerCase(); const p = (D.products || []).find(x => x.id === a.slice(5)) || (D.productsBase || []).find(x => x.id === a.slice(5)); return 'Solo ' + (p ? p.name : 'un producto que ya no está'); };
+  // Cupón: código que el cliente escribe al pagar en la página (o que llega solo con la liga ?cupon=CODIGO).
+  // Oferta: precio rebajado de un producto (se pone en Muebles → Editar / precio). El descuento lo calcula el servidor.
+  const CUP_EST = { activo: ['Activo', 'pagado'], programado: ['Programado', 'apartado'], pausado: ['Pausado', 'origen'], vencido: ['Vencido', 'cancelado'], agotado: ['Agotado', 'cancelado'] };
+  const CUP_USO = { general: 'Código para todos', cliente: 'Uno por cliente', unico: 'Un solo uso' };
+  const cupDesc = c => c.tipo === 'envio' ? 'Envío gratis' : c.tipo === 'monto' ? fmt(c.valor) : c.valor + ' %';
+  const cupAlcLista = c => { const a = c && c.alcance; return !a || a === 'todo' ? [] : Array.isArray(a) ? a : [a]; };
+  const cupAlcNom = a => { const D = window.CARDIAN; if (a.startsWith('cat:')) return ((D.categories.find(x => x.id === a.slice(4)) || {}).name || a.slice(4)).toLowerCase(); const p = (D.products || []).find(x => x.id === a.slice(5)) || (D.productsBase || []).find(x => x.id === a.slice(5)); return p ? p.name : 'un producto que ya no está'; };
+  const cupAlcance = c => { const l = cupAlcLista(c); if (!l.length) return 'Toda la tienda'; const n = l.map(cupAlcNom); return 'Solo ' + (n.length > 3 ? n.slice(0, 3).join(', ') + ' y ' + (n.length - 3) + ' más' : n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : n[0]); };
   const fechaCorta = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const fechaDia = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(s + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'long' }) : '';
+  const cupLiga = cod => location.origin + '/?cupon=' + encodeURIComponent(cod);
+  // Condiciones en una línea, como las ve el cliente.
+  function cupCondiciones(c, corto) {
+    const l = [];
+    if (c.minimo) l.push('Compra mínima ' + fmt(c.minimo));
+    if (c.tipo === 'porcentaje' && c.tope) l.push('Descuento máximo ' + fmt(c.tope));
+    if (c.desde && c.vence) l.push('Válido del ' + fechaDia(c.desde) + ' al ' + fechaDia(c.vence)); else if (c.vence) l.push('Válido hasta el ' + fechaDia(c.vence)); else if (c.desde) l.push('Válido desde el ' + fechaDia(c.desde));
+    if (c.uso === 'cliente') l.push('Un uso por cliente'); else if (c.uso === 'unico') l.push(corto ? 'Un solo uso' : 'Código de un solo uso');
+    return l;
+  }
+  const cupMsg = c => `🎁 Tu cupón ${c.codigo}: ${c.tipo === 'envio' ? 'envío gratis a todo México' : cupDesc(c) + ' de descuento'}${cupAlcLista(c).length ? ' en ' + cupAlcance(c).replace('Solo ', '') : ''} en cardianmuebles.com.\n\nÚsalo con esta liga y se aplica solo al pagar:\n${cupLiga(c.codigo)}${cupCondiciones(c).length ? '\n\n' + cupCondiciones(c).join(' · ') + '.' : ''}\n*Precios sin IVA.`;
+  const copiar = (txt, ok) => navigator.clipboard.writeText(txt).then(() => toast(ok), () => toast('No se pudo copiar'));
+
   function vistaCupones() {
     const D = window.CARDIAN; const lista = S.cupones || [];
     const enOferta = (D.products || []).filter(p => p.oldPrice);
-    const msg = c => `Usa el cupón ${c.codigo} en cardianmuebles.com y llévate ${cupDesc(c)} de descuento${c.alcance && c.alcance !== 'todo' ? ' en ' + cupAlcance(c.alcance).replace('Solo ', '') : ''}${c.minimo ? ' en compras desde ' + fmt(c.minimo) : ''}${c.vence ? '. Válido hasta el ' + fechaCorta(c.vence) : ''}.`;
+    // Los códigos de un lote se muestran juntos en una fila.
+    const filas = []; const lotes = {};
+    lista.forEach(c => { if (!c.lote) return filas.push({ c }); if (!lotes[c.lote]) filas.push(lotes[c.lote] = { c, lote: c.lote, codigos: [] }); lotes[c.lote].codigos.push(c); });
+    const estLote = f => { const act = f.codigos.filter(x => x.estado === 'activo').length; if (f.c.activo === false) return 'pausado'; if (f.c.estado === 'vencido' || f.c.estado === 'programado') return f.c.estado; return act ? 'activo' : 'agotado'; };
     shell(`
-      <div class="table-wrap">${lista.length ? `<table class="table"><thead><tr><th>Código</th><th>Descuento</th><th>Aplica a</th><th>Condiciones</th><th class="num">Usos</th><th>Estado</th><th></th></tr></thead><tbody>
-        ${lista.map(c => { const e = CUP_EST[c.estado] || CUP_EST.activo; return `<tr><td><b class="cup-cod">${esc(c.codigo)}</b>${c.nota ? `<small>${esc(c.nota)}</small>` : ''}</td><td><b>${cupDesc(c)}</b></td><td>${esc(cupAlcance(c.alcance))}</td>
-          <td><small style="display:block">${c.minimo ? 'Compra mínima ' + fmt(c.minimo) : 'Sin compra mínima'}</small><small style="display:block">${c.vence ? 'Vence el ' + fechaCorta(c.vence) : 'Sin fecha de vencimiento'}</small></td>
-          <td class="num"><b>${c.usos || 0}</b>${c.usosMax ? ' / ' + c.usosMax : ''}<small>${c.pedidos || 0} pedido${(c.pedidos || 0) === 1 ? '' : 's'} creados</small></td>
+      <div class="table-wrap">${filas.length ? `<table class="table cup-tabla"><thead><tr><th>Cupón</th><th>Descuento</th><th>Aplica a</th><th>Condiciones</th><th class="num">Usos</th><th>Estado</th><th></th></tr></thead><tbody>
+        ${filas.map(f => { const c = f.c; const e = CUP_EST[f.lote ? estLote(f) : c.estado] || CUP_EST.activo; const cond = cupCondiciones(c, true);
+          const usos = f.lote ? f.codigos.reduce((s, x) => s + (x.usos || 0), 0) : c.usos || 0, peds = f.lote ? f.codigos.reduce((s, x) => s + (x.pedidos || 0), 0) : c.pedidos || 0;
+          const ref = f.lote ? `data-lote="${esc(f.lote)}"` : `data-cod="${esc(c.codigo)}"`;
+          return `<tr><td>${f.lote ? `<b class="cup-cod">${esc(f.lote)}-·····</b><small>Lote de ${f.codigos.length} códigos únicos</small>` : `<b class="cup-cod">${esc(c.codigo)}</b><small>${CUP_USO[c.uso || 'general']}</small>`}${c.nota ? `<small>${esc(c.nota)}</small>` : ''}</td>
+          <td><b>${cupDesc(c)}</b>${c.tipo === 'porcentaje' && c.tope ? `<small>hasta ${fmt(c.tope)}</small>` : ''}</td><td>${esc(cupAlcance(c))}</td>
+          <td>${cond.length ? cond.map(x => `<small style="display:block">${esc(x)}</small>`).join('') : '<small>Sin condiciones</small>'}</td>
+          <td class="num"><b>${usos}</b>${f.lote ? ' / ' + f.codigos.length : c.usosMax && c.uso !== 'unico' ? ' / ' + c.usosMax : ''}<small>${peds} pedido${peds === 1 ? ' creado' : 's creados'}</small></td>
           <td><span class="badge ${e[1]}">${e[0]}</span></td>
-          <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-ccop="${esc(c.codigo)}">Copiar mensaje</button> <button class="btn sm" data-cpau="${esc(c.codigo)}">${c.activo === false ? 'Reactivar' : 'Pausar'}</button> <button class="btn sm" data-cedi="${esc(c.codigo)}">Editar</button> <button class="btn sm" data-celi="${esc(c.codigo)}" style="color:#b4322b;border-color:#e7b9b4">Eliminar</button></td></tr>`; }).join('')}
+          <td class="cup-acc"><button class="btn gold sm" data-cdis ${ref}>Compartir</button>${f.lote ? ` <button class="btn sm" data-cver ${ref}>Ver códigos</button>` : ''} <button class="btn sm" data-cedi ${ref}>Editar</button> <button class="btn sm" data-cpau ${ref}>${c.activo === false ? 'Reactivar' : 'Pausar'}</button> <button class="btn sm" data-celi ${ref} style="color:#b4322b;border-color:#e7b9b4">Eliminar</button></td></tr>`; }).join('')}
       </tbody></table>` : '<div class="empty">Todavía no hay cupones. Crea el primero con «+ Nuevo cupón».</div>'}</div>
-      <p class="note" style="margin-top:10px">«Usos» cuenta los pedidos que sí se pagaron con el cupón. El cliente lo escribe en la página al pagar, en «Cupón de descuento». El descuento se aplica a los productos, no al envío.</p>
+      <p class="note" style="margin-top:10px">«Usos» cuenta los pedidos que sí se pagaron con el cupón. El cliente lo escribe al pagar, en «Cupón de descuento», o entra con la liga del cupón y se le aplica solo. Con «Compartir» haces la imagen del cupón para WhatsApp o redes.</p>
       <h2 style="font-size:15px;margin:26px 0 10px">Productos con precio de oferta</h2>
       <p class="note" style="margin:-4px 0 12px">Para poner un producto en oferta: <a href="#/muebles">Muebles</a> → «Editar / precio» → «Precio de oferta». En la tienda sale el precio normal tachado.</p>
       <div class="table-wrap">${enOferta.length ? `<table class="table"><thead><tr><th>Producto</th><th class="num">Precio normal</th><th class="num">Precio de oferta</th><th>Descuento</th><th>Válida hasta</th><th></th></tr></thead><tbody>${enOferta.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="num"><s>${fmt(p.oldPrice)}</s></td><td class="num"><b>${fmt(p.price)}</b></td><td>−${Math.round((1 - p.price / p.oldPrice) * 100)} %</td><td>${p.oferta && p.oferta.hasta ? fechaCorta(p.oferta.hasta) : 'Sin fecha'}</td><td style="text-align:right"><button class="btn sm" data-edprod="${p.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ningún producto tiene precio de oferta ahora.</div>'}</div>`,
-      'Cupones y ofertas', 'Códigos de descuento para que el cliente los use al pagar en la página, y productos con precio rebajado.', `<button class="btn gold sm" id="nuevoCup">+ Nuevo cupón</button>`);
+      'Cupones y ofertas', 'Códigos de descuento para la tienda en línea y productos con precio rebajado.', `<button class="btn gold sm" id="nuevoCup">+ Nuevo cupón</button>`);
     $('#nuevoCup').onclick = () => formCupon(null);
-    const de = cod => lista.find(c => c.codigo === cod);
-    $$('[data-cedi]').forEach(b => b.onclick = () => formCupon(de(b.dataset.cedi)));
-    $$('[data-ccop]').forEach(b => b.onclick = () => navigator.clipboard.writeText(msg(de(b.dataset.ccop))).then(() => toast('Mensaje copiado: pégalo en WhatsApp o en redes'), () => toast('No se pudo copiar')));
-    $$('[data-cpau]').forEach(b => b.onclick = async () => { const c = de(b.dataset.cpau); try { await api('/api/datos?c=cupones', { accion: 'editar', codigo: c.codigo, soloEstado: true, activo: c.activo === false }); toast(c.activo === false ? 'Cupón reactivado' : 'Cupón pausado: ya no se puede usar'); await cargar(); render(); } catch (e) { toast(e.message); } });
-    $$('[data-celi]').forEach(b => b.onclick = async () => { const c = de(b.dataset.celi); if (!confirm('¿Eliminar el cupón ' + c.codigo + '? Ya nadie podrá usarlo. Los pedidos que ya lo usaron no cambian.')) return; try { await api('/api/datos?c=cupones', { accion: 'eliminar', codigo: c.codigo }); toast('Cupón eliminado'); await cargar(); render(); } catch (e) { toast(e.message); } });
+    const de = b => b.dataset.lote ? { c: lotes[b.dataset.lote].c, lote: b.dataset.lote, codigos: lotes[b.dataset.lote].codigos } : { c: lista.find(c => c.codigo === b.dataset.cod) };
+    $$('[data-cedi]').forEach(b => b.onclick = () => { const f = de(b); formCupon(f.c, f.lote); });
+    $$('[data-cdis]').forEach(b => b.onclick = () => { const f = de(b); disenarCupon(f.c, f.codigos); });
+    $$('[data-cver]').forEach(b => b.onclick = () => { const f = de(b); verLote(f.lote, f.codigos); });
+    $$('[data-cpau]').forEach(b => b.onclick = async () => { const f = de(b), c = f.c; try { await api('/api/datos?c=cupones', { accion: 'editar', codigo: c.codigo, lote: f.lote, soloEstado: true, activo: c.activo === false }); toast(c.activo === false ? (f.lote ? 'Lote reactivado' : 'Cupón reactivado') : (f.lote ? 'Lote pausado: ningún código se puede usar' : 'Cupón pausado: ya no se puede usar')); await cargar(); render(); } catch (e) { toast(e.message); } });
+    $$('[data-celi]').forEach(b => b.onclick = async () => { const f = de(b), c = f.c; if (!confirm(f.lote ? '¿Eliminar el lote ' + f.lote + ' con sus ' + f.codigos.length + ' códigos? Ya nadie podrá usarlos. Los pedidos que ya los usaron no cambian.' : '¿Eliminar el cupón ' + c.codigo + '? Ya nadie podrá usarlo. Los pedidos que ya lo usaron no cambian.')) return; try { await api('/api/datos?c=cupones', { accion: 'eliminar', codigo: c.codigo, lote: f.lote }); toast(f.lote ? 'Lote eliminado' : 'Cupón eliminado'); await cargar(); render(); } catch (e) { toast(e.message); } });
     $$('[data-edprod]').forEach(b => b.onclick = () => formProducto(b.dataset.edprod));
   }
-  function formCupon(c) {
-    const D = window.CARDIAN;
-    const alcances = `<option value="todo">Toda la tienda</option>${D.categories.map(x => `<option value="cat:${x.id}" ${c && c.alcance === 'cat:' + x.id ? 'selected' : ''}>Solo ${esc(x.name.toLowerCase())}</option>`).join('')}<optgroup label="Un solo producto">${(D.products || []).map(p => `<option value="prod:${p.id}" ${c && c.alcance === 'prod:' + p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`;
-    const m = modal(c ? 'Editar cupón ' + esc(c.codigo) : 'Nuevo cupón', `
-      <div class="fields">
-        <div class="field full"><label>Código del cupón</label><div style="display:flex;gap:8px"><input class="input" id="kCod" maxlength="24" value="${esc(c ? c.codigo : '')}" ${c ? 'readonly' : 'placeholder="Ej. NAVIDAD10 (o déjalo vacío y se genera)"'} style="text-transform:uppercase">${c ? '' : '<button type="button" class="btn sm" id="kGenC">Generar</button>'}</div><span class="note">Letras y números, sin espacios. Es lo que el cliente escribe al pagar.</span></div>
-        <div class="field"><label>Tipo de descuento</label><select class="input" id="kTipo">${opts([['porcentaje', 'Porcentaje (%)'], ['monto', 'Monto fijo ($)']], c ? c.tipo : 'porcentaje')}</select></div>
-        <div class="field"><label id="kValL">Descuento</label><input class="input" id="kVal" type="number" min="1" step="1" value="${c ? c.valor : ''}"></div>
-        <div class="field full"><label>¿A qué aplica?</label><select class="input" id="kAlc">${alcances}</select></div>
-        <div class="field"><label>Compra mínima (opcional)</label><input class="input" id="kMin" type="number" min="0" step="1" value="${c && c.minimo ? c.minimo : ''}" placeholder="Sin mínimo"></div>
-        <div class="field"><label>Máximo de usos (opcional)</label><input class="input" id="kUsos" type="number" min="0" step="1" value="${c && c.usosMax ? c.usosMax : ''}" placeholder="Sin límite"></div>
-        <div class="field"><label>Vence (opcional)</label><input class="input" id="kVen" type="date" value="${c && c.vence ? c.vence : ''}"><span class="note">Ese día todavía sirve.</span></div>
-        <div class="field"><label>Nota interna (opcional)</label><input class="input" id="kNota" maxlength="120" value="${esc(c ? c.nota || '' : '')}" placeholder="Ej. Campaña de Navidad"></div>
-        <div class="field full"><label class="chk"><input type="checkbox" id="kAct" ${!c || c.activo !== false ? 'checked' : ''}> Activo (los clientes ya lo pueden usar)</label></div>
-      </div>`, `<button class="btn primary sm" id="kOkC">${c ? 'Guardar cambios' : 'Crear cupón'}</button>`);
-    const etiq = () => { $('#kValL').textContent = $('#kTipo').value === 'monto' ? 'Descuento en pesos' : 'Descuento en % (1 a 90)'; }; $('#kTipo').onchange = etiq; etiq();
-    const gen = $('#kGenC'); if (gen) gen.onclick = () => { const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $('#kCod').value = 'CARDIAN-' + Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''); };
+
+  // Crear o editar: tipo de descuento, a qué aplica, cuántas veces se usa, código y condiciones.
+  function formCupon(c, lote) {
+    const D = window.CARDIAN; const nuevo = !c;
+    const sel = new Set(cupAlcLista(c));
+    const usoIni = lote ? 'lote' : c ? c.uso || 'general' : 'general';
+    const seg = (name, items, val) => `<div class="seg" data-seg="${name}">${items.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
+    const m = modal(nuevo ? 'Nuevo cupón' : lote ? 'Editar lote ' + esc(lote) : 'Editar cupón ' + esc(c.codigo), `
+      <div class="cup-form">
+        <section><h3><i>1</i>¿Qué descuento da?</h3>
+          ${seg('tipo', [['porcentaje', 'Porcentaje %'], ['monto', 'Monto fijo $'], ['envio', 'Envío gratis']], c ? c.tipo : 'porcentaje')}
+          <div class="fields" id="kValBox"><div class="field"><label id="kValL">Descuento</label><input class="input" id="kVal" type="number" min="1" step="1" value="${c && c.valor ? c.valor : ''}"></div>
+            <div class="field" id="kTopeBox"><label>Descuento máximo en $ (opcional)</label><input class="input" id="kTope" type="number" min="0" step="1" value="${c && c.tope ? c.tope : ''}" placeholder="Sin tope"></div></div>
+          <p class="note" id="kEnvNota" hidden>El cliente no paga el envío a ningún estado. En CDMX y Estado de México el envío ya es gratis.</p></section>
+        <section><h3><i>2</i>¿En qué productos?</h3>
+          ${seg('alc', [['todo', 'Toda la tienda'], ['elegir', 'Elegir categorías o productos']], sel.size ? 'elegir' : 'todo')}
+          <div id="kAlcBox" ${sel.size ? '' : 'hidden'}>
+            <div class="chips">${D.categories.map(x => `<label class="chip"><input type="checkbox" value="cat:${x.id}" ${sel.has('cat:' + x.id) ? 'checked' : ''}>${esc(x.name)}</label>`).join('')}</div>
+            <input class="input" id="kBusP" placeholder="Buscar un producto…" style="margin:10px 0 6px">
+            <div class="cup-prods">${(D.products || []).map(p => `<label data-n="${esc(p.name.toLowerCase())}"><input type="checkbox" value="prod:${p.id}" ${sel.has('prod:' + p.id) ? 'checked' : ''}><span>${esc(p.name)}</span><small>${fmt(p.price)}</small></label>`).join('')}</div>
+          </div></section>
+        <section><h3><i>3</i>¿Cuántas veces se puede usar?</h3>
+          <div class="usos">${[['general', 'Código para todos', 'Un mismo código para quien sea. Puedes ponerle un máximo de usos.'], ['cliente', 'Uno por cliente', 'Cada cliente (su WhatsApp) lo usa una sola vez.'], ['unico', 'Un solo uso', 'Sirve una vez y se acaba. Ideal para regalarlo a una persona.'], ['lote', 'Códigos únicos en lote', 'Genera varios códigos distintos, cada uno de un solo uso.']].filter(([v]) => nuevo || (lote ? v === 'lote' : v !== 'lote')).map(([v, t, d]) => `<button type="button" data-uso="${v}" aria-pressed="${v === usoIni}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
+          <div class="fields">
+            <div class="field full" id="kCodBox"><label>Código del cupón</label><div style="display:flex;gap:8px"><input class="input" id="kCod" maxlength="24" value="${esc(c ? c.codigo : '')}" ${c ? 'readonly' : 'placeholder="Ej. NAVIDAD10 (o déjalo vacío y se genera)"'} style="text-transform:uppercase">${c ? '' : '<button type="button" class="btn sm" id="kGenC">Generar</button>'}</div><span class="note">Letras y números, sin espacios. Es lo que el cliente escribe al pagar.</span></div>
+            <div class="field" id="kUsosBox"><label>Máximo de usos en total (opcional)</label><input class="input" id="kUsos" type="number" min="0" step="1" value="${c && c.usosMax && c.uso !== 'unico' ? c.usosMax : ''}" placeholder="Sin límite"></div>
+            <div class="field" id="kPrefBox"><label>Inicio de los códigos</label><input class="input" id="kPref" maxlength="14" value="${esc(lote || '')}" ${lote ? 'readonly' : ''} placeholder="Ej. VIP" style="text-transform:uppercase"></div>
+            <div class="field" id="kCantBox"><label>¿Cuántos códigos?</label><input class="input" id="kCant" type="number" min="2" max="500" step="1" value="${lote ? '' : 20}" ${lote ? 'disabled placeholder="Ya generados"' : ''}></div>
+          </div></section>
+        <section><h3><i>4</i>Condiciones (opcionales)</h3>
+          <div class="fields">
+            <div class="field"><label>Compra mínima</label><input class="input" id="kMin" type="number" min="0" step="1" value="${c && c.minimo ? c.minimo : ''}" placeholder="Sin mínimo"></div>
+            <div class="field"><label>Válido desde</label><input class="input" id="kDes" type="date" value="${c && c.desde ? c.desde : ''}"></div>
+            <div class="field"><label>Vence</label><input class="input" id="kVen" type="date" value="${c && c.vence ? c.vence : ''}"><span class="note">Ese día todavía sirve.</span></div>
+            <div class="field full"><label>Nota interna</label><input class="input" id="kNota" maxlength="120" value="${esc(c ? c.nota || '' : '')}" placeholder="Ej. Campaña de Navidad"></div>
+            <div class="field full"><label class="chk"><input type="checkbox" id="kAct" ${!c || c.activo !== false ? 'checked' : ''}> Activo (los clientes ya lo pueden usar)</label></div>
+          </div></section>
+        <div class="cup-resumen" id="kRes"></div>
+      </div>`, `<button class="btn primary sm" id="kOkC">${nuevo ? 'Crear cupón' : 'Guardar cambios'}</button>`);
+    const val = name => $(`[data-seg="${name}"] [aria-pressed="true"]`).dataset.v;
+    const uso = () => $('[data-uso][aria-pressed="true"]').dataset.uso;
+    $$('.seg button').forEach(b => b.onclick = () => { $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', String(x === b))); pintar(); });
+    $$('[data-uso]').forEach(b => b.onclick = () => { $$('[data-uso]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); pintar(); });
+    $('#kBusP').oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('.cup-prods label').forEach(l => { l.hidden = q && !l.dataset.n.includes(q); }); };
+    const gen = $('#kGenC'); if (gen) gen.onclick = () => { const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $('#kCod').value = 'CARDIAN-' + Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''); pintar(); };
+    const alcance = () => val('alc') === 'todo' ? ['todo'] : $$('#kAlcBox input:checked').map(x => x.value);
+    const datos = () => ({ tipo: val('tipo'), valor: +$('#kVal').value || 0, tope: +$('#kTope').value || 0, alcance: alcance(), uso: uso() === 'lote' ? 'unico' : uso(), usosMax: +$('#kUsos').value || 0, minimo: +$('#kMin').value || 0, desde: $('#kDes').value, vence: $('#kVen').value, nota: $('#kNota').value, activo: $('#kAct').checked });
+    function pintar() {
+      const t = val('tipo'), u = uso();
+      $('#kValBox').hidden = t === 'envio'; $('#kEnvNota').hidden = t !== 'envio'; $('#kTopeBox').hidden = t !== 'porcentaje';
+      $('#kValL').textContent = t === 'monto' ? 'Descuento en pesos' : 'Descuento en % (1 a 90)';
+      $('#kAlcBox').hidden = val('alc') === 'todo';
+      $('#kCodBox').hidden = u === 'lote'; $('#kUsosBox').hidden = u !== 'general'; $('#kPrefBox').hidden = $('#kCantBox').hidden = u !== 'lote';
+      const d = { ...datos(), codigo: u === 'lote' ? (($('#kPref').value || 'CARDIAN').toUpperCase() + '-XXXXX') : ($('#kCod').value || 'CÓDIGO').toUpperCase() };
+      const alc = cupAlcLista({ alcance: d.alcance.includes('todo') ? 'todo' : d.alcance });
+      $('#kRes').innerHTML = `<b>Así lo verá el cliente:</b> ${esc(d.tipo === 'envio' ? 'Envío gratis' : (d.tipo === 'monto' ? fmt(d.valor) : d.valor + ' %') + ' de descuento')}${alc.length ? ' en ' + esc(cupAlcance({ alcance: alc }).replace('Solo ', '')) : ' en toda la tienda'}${cupCondiciones(d).length ? '. ' + esc(cupCondiciones(d).join(' · ')) : ''}.${u === 'lote' ? ` <br>Se van a generar <b>${+$('#kCant').value || 0} códigos</b> como <span class="cup-cod">${esc(d.codigo)}</span>.` : ''}`;
+    }
+    $$('.cup-form input').forEach(i => i.addEventListener('input', pintar)); pintar();
     $('#kOkC').onclick = async () => {
-      if (!(+$('#kVal').value > 0)) return toast('Escribe de cuánto es el descuento');
+      const d = datos(), u = uso();
+      if (d.tipo !== 'envio' && !(d.valor > 0)) return toast('Escribe de cuánto es el descuento');
+      if (!d.alcance.length) return toast('Elige al menos una categoría o producto');
+      if (u === 'lote' && nuevo && !(+$('#kCant').value >= 2)) return toast('¿Cuántos códigos quieres? (2 a 500)');
       try {
-        await api('/api/datos?c=cupones', { accion: c ? 'editar' : 'crear', codigo: $('#kCod').value, tipo: $('#kTipo').value, valor: +$('#kVal').value, alcance: $('#kAlc').value, minimo: +$('#kMin').value || 0, usosMax: +$('#kUsos').value || 0, vence: $('#kVen').value, nota: $('#kNota').value, activo: $('#kAct').checked });
-        m.cerrar(); toast(c ? 'Cupón actualizado' : 'Cupón creado'); await cargar(); render();
+        const r = await api('/api/datos?c=cupones', { accion: nuevo ? 'crear' : 'editar', ...d, codigo: c ? c.codigo : $('#kCod').value, lote: lote || undefined, prefijo: $('#kPref').value, cantidad: u === 'lote' && nuevo ? +$('#kCant').value : undefined });
+        m.cerrar(); toast(r.lote && nuevo ? 'Listo: ' + r.cantidad + ' códigos generados' : nuevo ? 'Cupón creado' : 'Cambios guardados'); await cargar(); render();
+        if (nuevo) { const cup = (S.cupones || []).find(x => x.codigo === r.cupon.codigo); if (cup) disenarCupon(cup, r.lote ? S.cupones.filter(x => x.lote === r.lote) : null); }
       } catch (e) { toast(e.message); }
     };
+  }
+
+  // Lista de códigos de un lote: copiarlos, bajar la lista y ver cuáles ya se usaron.
+  function verLote(lote, codigos) {
+    const est = c => c.estado === 'agotado' ? 'Usado' : (CUP_EST[c.estado] || CUP_EST.activo)[0];
+    const m = modal('Lote ' + esc(lote) + ' · ' + codigos.length + ' códigos', `
+      <p class="note" style="margin-bottom:10px">Cada código sirve una sola vez. Mándale uno distinto a cada cliente (con «Compartir» le haces su imagen).</p>
+      <div class="table-wrap" style="max-height:50vh;overflow:auto"><table class="table"><thead><tr><th>Código</th><th>Estado</th><th></th></tr></thead><tbody>${codigos.map(c => `<tr><td><b class="cup-cod">${esc(c.codigo)}</b></td><td>${est(c)}</td><td style="text-align:right;white-space:nowrap"><button class="btn sm" data-lcop="${esc(c.codigo)}">Copiar mensaje</button> <button class="btn sm" data-ldis="${esc(c.codigo)}">Imagen</button></td></tr>`).join('')}</tbody></table></div>`,
+      `<button class="btn sm" id="lCsv">Descargar lista (Excel)</button><button class="btn primary sm" id="lTodos">Copiar todos los códigos</button>`);
+    $$('[data-lcop]').forEach(b => b.onclick = () => copiar(cupMsg(codigos.find(c => c.codigo === b.dataset.lcop)), 'Mensaje copiado: pégalo en WhatsApp'));
+    $$('[data-ldis]').forEach(b => b.onclick = () => { m.cerrar(); disenarCupon(codigos.find(c => c.codigo === b.dataset.ldis), codigos); });
+    $('#lTodos').onclick = () => copiar(codigos.filter(c => c.estado === 'activo').map(c => c.codigo).join('\n'), 'Códigos disponibles copiados');
+    $('#lCsv').onclick = () => {
+      const csv = '﻿Código,Estado,Liga\n' + codigos.map(c => [c.codigo, est(c), cupLiga(c.codigo)].join(',')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'cupones-' + lote + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    };
+  }
+
+  // ───────── Diseño del cupón: imagen lista para WhatsApp, Facebook o historias ─────────
+  const CUP_TEMAS = { vino: ['#4a1424', '#7a2840', 'Vino'], olivo: ['#3c4526', '#66733f', 'Olivo'], petroleo: ['#103d47', '#1f6a78', 'Petróleo'], terracota: ['#7d3820', '#b45a34', 'Terracota'], negro: ['#121212', '#2c2620', 'Negro'], navidad: ['#6e0f1a', '#a51c2c', 'Navidad'] };
+  const CUP_FMT = { post: [1080, 1350, 'Post 4:5'], cuadrado: [1080, 1080, 'Cuadrado'], historia: [1080, 1920, 'Historia'] };
+  let cupLogo = null;
+  const cargarLogo = () => cupLogo || (cupLogo = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = '/img/logo.png'; }));
+  async function dibujarCupon(cv, c, d) {
+    const [W, H] = CUP_FMT[d.formato] || CUP_FMT.post, [c1, c2] = CUP_TEMAS[d.tema] || CUP_TEMAS.vino, ORO = '#e2bf76';
+    cv.width = W; cv.height = H; const x = cv.getContext('2d');
+    await Promise.all(['400', '500', '600', '700'].map(w => document.fonts.load(w + ' 40px Poppins').catch(() => {})));
+    const logo = await cargarLogo();
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, c2); g.addColorStop(1, c1); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const rg = x.createRadialGradient(W * .5, H * .3, 40, W * .5, H * .3, W * .9); rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(1, 'rgba(0,0,0,.25)'); x.fillStyle = rg; x.fillRect(0, 0, W, H);
+    x.strokeStyle = 'rgba(226,191,118,.55)'; x.lineWidth = 3; x.strokeRect(36, 36, W - 72, H - 72);
+    const fuente = (size, peso) => { x.font = `${peso} ${size}px Poppins, sans-serif`; };
+    const ajustar = (t, size, peso, maxW, track = 0) => { if ('letterSpacing' in x) x.letterSpacing = track + 'px'; let s = size; fuente(s, peso); while (x.measureText(t).width > maxW && s > 18) { s -= 2; fuente(s, peso); } if ('letterSpacing' in x) x.letterSpacing = '0px'; return s; };
+    const texto = (t, size, peso, color, base, track = 0, maxW = W - 160) => {
+      const s = ajustar(t, size, peso, maxW, track); fuente(s, peso); x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+      if ('letterSpacing' in x) x.letterSpacing = track + 'px'; x.fillText(t, W / 2, base); if ('letterSpacing' in x) x.letterSpacing = '0px';
+    };
+    const chico = H <= 1080; // el cuadrado tiene menos alto
+    // Bloques de arriba hacia abajo; primero se miden y luego se reparte el espacio libre entre ellos.
+    const grande = c.tipo === 'envio' ? 'ENVÍO GRATIS' : c.tipo === 'monto' ? fmt(c.valor) : c.valor + '%';
+    const gSize = ajustar(grande, c.tipo === 'envio' ? (chico ? 120 : 150) : (chico ? 180 : 220), 700, W - 150);
+    const sub = d.texto || (cupAlcLista(c).length ? 'en ' + cupAlcance(c).replace('Solo ', '') : c.tipo === 'envio' ? 'a todo México' : 'en toda la tienda');
+    const cond = cupCondiciones(c); cond.push('*Precios sin IVA');
+    fuente(27, 400); const lineas = []; let act = '';
+    cond.forEach(t => { const prueba = act ? act + '  ·  ' + t : t; if (x.measureText(prueba).width > W - 200 && act) { lineas.push(act); act = t; } else act = prueba; }); if (act) lineas.push(act);
+    const lh = logo ? (chico ? 120 : 160) : 0, lw = logo ? lh * logo.width / logo.height : 0, bh = chico ? 180 : 210;
+    const bloques = [
+      logo && { h: lh, pintar: y => x.drawImage(logo, (W - lw) / 2, y, lw, lh) },
+      { h: 40, pintar: y => texto((d.titulo || 'Cupón de descuento').toUpperCase(), 34, 500, ORO, y + 32, 6) },
+      { h: gSize * .78 + (c.tipo === 'envio' ? 0 : 78), pintar: y => { texto(grande, gSize, 700, '#fff', y + gSize * .76, 0, W - 150); if (c.tipo !== 'envio') texto('de descuento', 52, 500, '#fff', y + gSize * .78 + 70); } },
+      { h: 46, pintar: y => texto(sub, 38, 400, 'rgba(255,255,255,.85)', y + 38) },
+      { h: bh, pintar: y => {
+        const bw = W - 220, bx = 110;
+        x.save(); x.beginPath(); x.roundRect(bx, y, bw, bh, 26); x.fillStyle = '#fbf6ec'; x.fill();
+        x.globalCompositeOperation = 'destination-out'; [bx, bx + bw].forEach(cx => { x.beginPath(); x.arc(cx, y + bh / 2, 30, 0, Math.PI * 2); x.fill(); }); x.restore();
+        x.save(); x.setLineDash([14, 12]); x.strokeStyle = c1; x.globalAlpha = .45; x.lineWidth = 3; x.beginPath(); x.roundRect(bx + 26, y + 22, bw - 52, bh - 44, 16); x.stroke(); x.restore();
+        texto('TU CÓDIGO', 26, 600, c1, y + bh * .36, 5); texto(c.codigo, 78, 700, '#1c1712', y + bh * .76, 4, bw - 110);
+      } },
+      { h: 44 + lineas.length * 38, pintar: y => { texto('Úsalo al pagar en cardianmuebles.com', 36, 500, '#fff', y + 34); lineas.forEach((l, i) => texto(l, 27, 400, 'rgba(255,255,255,.78)', y + 84 + i * 38)); } }
+    ].filter(Boolean);
+    const arriba = 70, abajo = 150, total = bloques.reduce((s, b) => s + b.h, 0);
+    const hueco = Math.max(14, (H - arriba - abajo - total) / (bloques.length + 1));
+    let y = arriba + hueco;
+    bloques.forEach((b, i) => { b.pintar(y); y += b.h + hueco * (i === 1 ? .5 : 1); });
+    texto('WhatsApp 33 4766 2784', 30, 600, ORO, H - 84, 2);
+  }
+  function disenarCupon(c, codigosLote) {
+    const d = Object.assign({ tema: 'vino', formato: 'post', titulo: '', texto: '' }, c.diseno || {});
+    let actual = c;
+    const m = modal('Compartir cupón', `
+      <div class="cup-dis">
+        <div class="cup-lienzo"><canvas id="dCv"></canvas></div>
+        <div>
+          ${codigosLote ? `<div class="field"><label>Código</label><select class="input" id="dCod">${codigosLote.map(x => `<option ${x.codigo === c.codigo ? 'selected' : ''} ${x.estado !== 'activo' ? 'disabled' : ''}>${esc(x.codigo)}</option>`).join('')}</select><span class="note">Cada código es para un solo cliente.</span></div>` : ''}
+          <div class="field"><label>Formato</label><div class="seg" id="dFmt">${Object.entries(CUP_FMT).map(([k, v]) => `<button type="button" data-v="${k}" aria-pressed="${k === d.formato}">${v[2]}</button>`).join('')}</div></div>
+          <div class="field"><label>Color</label><div class="temas" id="dTem">${Object.entries(CUP_TEMAS).map(([k, v]) => `<button type="button" data-v="${k}" aria-pressed="${k === d.tema}" title="${v[2]}" style="background:linear-gradient(135deg,${v[1]},${v[0]})"></button>`).join('')}</div></div>
+          <div class="field"><label>Título</label><input class="input" id="dTit" maxlength="40" value="${esc(d.titulo)}" placeholder="Cupón de descuento"></div>
+          <div class="field"><label>Texto debajo del descuento</label><input class="input" id="dTxt" maxlength="60" value="${esc(d.texto)}" placeholder="${esc(cupAlcLista(c).length ? 'en ' + cupAlcance(c).replace('Solo ', '') : c.tipo === 'envio' ? 'a todo México' : 'en toda la tienda')}"></div>
+          <div class="field"><label>Liga del cupón</label><div style="display:flex;gap:8px"><input class="input" id="dLiga" readonly value="${esc(cupLiga(c.codigo))}"><button type="button" class="btn sm" id="dCopL">Copiar</button></div><span class="note">Quien entra con esta liga ya tiene el cupón puesto al pagar.</span></div>
+          <div class="cup-bts"><button class="btn gold sm" id="dComp">Compartir imagen</button><button class="btn sm" id="dBaj">Descargar imagen</button><button class="btn sm" id="dMsg">Copiar mensaje para WhatsApp</button></div>
+        </div>
+      </div>`, `<button class="btn primary sm" id="dGuar">Guardar diseño</button>`);
+    const cv = $('#dCv');
+    let turno = 0; const redibujar = () => { const t = ++turno; d.titulo = $('#dTit').value; d.texto = $('#dTxt').value; setTimeout(() => { if (t === turno) dibujarCupon(cv, actual, d); }, 120); };
+    $$('#dFmt button').forEach(b => b.onclick = () => { d.formato = b.dataset.v; $$('#dFmt button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); redibujar(); });
+    $$('#dTem button').forEach(b => b.onclick = () => { d.tema = b.dataset.v; $$('#dTem button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); redibujar(); });
+    $('#dTit').oninput = $('#dTxt').oninput = redibujar;
+    const dc = $('#dCod'); if (dc) dc.onchange = () => { actual = codigosLote.find(x => x.codigo === dc.value) || c; $('#dLiga').value = cupLiga(actual.codigo); redibujar(); };
+    const archivo = () => new Promise(r => cv.toBlob(b => r(new File([b], 'cupon-' + actual.codigo + '.png', { type: 'image/png' })), 'image/png'));
+    $('#dCopL').onclick = () => copiar(cupLiga(actual.codigo), 'Liga copiada');
+    $('#dMsg').onclick = () => copiar(cupMsg(actual), 'Mensaje copiado: pégalo en WhatsApp');
+    $('#dBaj').onclick = async () => { const f = await archivo(); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
+    $('#dComp').onclick = async () => {
+      const f = await archivo();
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], text: cupMsg(actual) }); } catch (e) { /* canceló */ } }
+      else { $('#dBaj').click(); copiar(cupMsg(actual), 'Imagen descargada y mensaje copiado: pégalos en WhatsApp'); }
+    };
+    $('#dGuar').onclick = async () => { try { await api('/api/datos?c=cupones', { accion: 'diseno', codigo: c.codigo, lote: c.lote || undefined, diseno: { tema: d.tema, formato: d.formato, titulo: $('#dTit').value, texto: $('#dTxt').value } }); toast('Diseño guardado'); m.cerrar(); await cargar(); } catch (e) { toast(e.message); } };
+    dibujarCupon(cv, actual, d);
   }
 
   // ───────── Bitácora general (solo administrador) ─────────
@@ -689,7 +858,15 @@
       $('#enviarEstado').onclick = async () => { try { await guardarSeg({ fechaEntrega: $('#feEnt').value, notaCliente: $('#notaCli').value }); } catch (e) {} enviarEstado(folio, k); };
       const est = $('#estV'); if (est) est.onchange = async () => { try { await api('/api/datos?c=ventas', { accion: 'estado', folio, estado: est.value }); toast('Estado actualizado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       const asg = $('#asigV'); if (asg) asg.onchange = async () => { try { await api('/api/datos?c=ventas', { accion: 'editar', folio, vendedorId: asg.value }); toast('Venta asignada a ' + nombreU(asg.value)); await cargar(); pintar(); } catch (e) { toast(e.message); } };
-      const mpb = $('#mpLink'); if (mpb) mpb.onclick = async () => { try { const r = await api('/api/mp', { accion: 'enlace', folio }); await navigator.clipboard.writeText(r.url).catch(() => {}); toast('Enlace de pago copiado'); window.open(r.url, '_blank'); } catch (e) { toast(e.message); } };
+      const mpb = $('#mpLink'); if (mpb) mpb.onclick = () => {
+        const sal = saldo(S.ventas.find(x => x.folio === folio));
+        const m3 = modal('Enlace de pago · ' + folio, `<div class="field"><label>¿Por cuánto?</label><input class="input" id="mpMon" type="number" min="10" max="${sal}" value="${sal}"></div>
+          <p class="note">Saldo por cobrar: <b>${fmt(sal)}</b>. Puedes pedir una parte (anticipo).${sal > 10000 ? ' <b>En OXXO se paga máximo $10,000 por ficha:</b> si el cliente pagará en OXXO, manda enlaces de hasta $10,000, uno a la vez.' : ''}</p>
+          ${sal > 10000 ? `<div class="chips" style="margin-top:8px"><button type="button" class="btn sm" data-mon="10000">$10,000 (OXXO)</button><button type="button" class="btn sm" data-mon="${Math.ceil(sal / 2)}">Mitad: ${fmt(Math.ceil(sal / 2))}</button><button type="button" class="btn sm" data-mon="${sal}">Todo</button></div>` : ''}`,
+          '<button class="btn primary sm" id="mpOk">Crear enlace y copiar</button>');
+        $$('[data-mon]').forEach(b => b.onclick = () => { $('#mpMon').value = b.dataset.mon; });
+        $('#mpOk').onclick = async () => { try { const r = await api('/api/mp', { accion: 'enlace', folio, monto: +$('#mpMon').value }); await navigator.clipboard.writeText(r.url).catch(() => {}); m3.cerrar(); toast('Enlace de pago por ' + fmt(r.monto) + ' copiado: pégalo en WhatsApp'); window.open(r.url, '_blank'); await cargar(); } catch (e) { toast(e.message); } };
+      };
       $('#editV').onclick = () => { const vv2 = S.ventas.find(x => x.folio === folio); const m2 = modal('Editar venta ' + folio, `<div class="fields"><div class="field"><label>Nombre</label><input class="input" id="eN" value="${esc(vv2.cliente.nombre)}"></div><div class="field"><label>WhatsApp</label><input class="input" id="eT" value="${vv2.cliente.tel}"></div><div class="field"><label>Correo</label><input class="input" id="eE" value="${esc(vv2.cliente.email || '')}"></div><div class="field"><label>Sucursal</label><input class="input" id="eS" value="${esc(vv2.sucursal || '')}"></div>${admin() ? `<div class="field"><label>Vendedor</label><select class="input" id="eV">${opts(S.usuarios.map(u => [u.id, u.nombre]), vv2.vendedorId, 'Sin vendedor')}</select></div>` : ''}<div class="field full"><label>Dirección de entrega</label><input class="input" id="eD" value="${esc(vv2.envio.direccion || '')}"></div><div class="field full"><label>Notas</label><input class="input" id="eNo" value="${esc(vv2.notas || '')}"></div></div>`, `<button class="btn primary sm" id="okE">Guardar</button>`);
         $('#okE').onclick = async () => { try { await api('/api/datos?c=ventas', { accion: 'editar', folio, cliente: { nombre: $('#eN').value, tel: $('#eT').value, email: $('#eE').value }, sucursal: $('#eS').value, vendedorId: $('#eV') ? $('#eV').value : undefined, envio: { tipo: vv2.envio.tipo, estado: vv2.envio.estado, direccion: $('#eD').value }, notas: $('#eNo').value }); m2.cerrar(); await cargar(); detalleVenta(folio, k); } catch (e) { toast(e.message); } }; };
       const elim = $('#elimV'); if (elim) elim.onclick = async () => {

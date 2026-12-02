@@ -183,5 +183,17 @@
   });
   document.addEventListener('DOMContentLoaded', mount);
 
-  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, reveal, wa, WA_SVG, reduceMotion };
+  // Cupón que llega por liga (?cupon=CODIGO): se guarda para aplicarlo solo en el checkout.
+  const CUPK = 'cardian_cupon';
+  const cuponPendiente = v => { try { if (v === undefined) return localStorage.getItem(CUPK) || ''; if (v) localStorage.setItem(CUPK, v); else localStorage.removeItem(CUPK); } catch (e) { return ''; } };
+  try {
+    const q = new URLSearchParams(location.search), cup = (q.get('cupon') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+    if (cup) {
+      cuponPendiente(cup); q.delete('cupon');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      const avisar = () => toast('🎁 Cupón ' + cup + ' listo: se aplica al pagar');
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(avisar, 600)); else setTimeout(avisar, 600);
+    }
+  } catch (e) { /* sin URLSearchParams */ }
+  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, cuponPendiente, reveal, wa, WA_SVG, reduceMotion };
 })();

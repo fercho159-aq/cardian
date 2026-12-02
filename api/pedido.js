@@ -7,6 +7,8 @@ const MP = require('./_lib/mp');
 const CU = require('./_lib/cupones');
 const { cuerpo, ok, error, tel10, seguro, ip } = require('./_lib/http');
 
+const envioDe = b => b.envio && b.envio.tipo === 'domicilio' ? { tipo: 'domicilio', estado: b.envio.estado, direccion: b.envio.direccion } : { tipo: 'bodega' };
+
 module.exports = seguro(async (req, res) => {
   if (req.method !== 'POST') return error(res, 405, 'Método no permitido');
   const b = await cuerpo(req);
@@ -19,9 +21,10 @@ module.exports = seguro(async (req, res) => {
     if (!ls.length) return error(res, 400, 'El carrito está vacío');
     await M.cargarTienda();
     const cup = (await store.get('cupones', [])).find(x => x.codigo === CU.norm(b.codigo));
-    const ev = CU.evaluar(cup, M.calcular(ls, { tipo: 'bodega' }).lineas.filter(l => l.id), M.D().products);
+    const env = envioDe(b), calc = M.calcular(ls, env);
+    const ev = CU.evaluar(cup, calc.lineas.filter(l => l.id), M.D().products, { envio: calc.envio, tel: b.tel, ventas: cup ? await store.get('ventas', []) : [] });
     if (!ev.ok) return error(res, 409, ev.motivo);
-    return ok(res, { codigo: cup.codigo, descuento: ev.descuento, etiqueta: CU.etiqueta(cup) });
+    return ok(res, { codigo: cup.codigo, descuento: ev.descuento, etiqueta: CU.etiqueta(cup), envio: !!ev.envio, aviso: ev.aviso || '' });
   }
   // Anti-spam: máximo 10 pedidos por IP por hora.
   if ((await store.contar('pedido:' + ip(req), 3600)) > 10) return error(res, 429, 'Recibimos varios pedidos seguidos desde tu conexión. Escríbenos por WhatsApp y te ayudamos.');
@@ -29,7 +32,7 @@ module.exports = seguro(async (req, res) => {
   if (!b.cliente || !tel10(b.cliente.tel) || !b.cliente.nombre) return error(res, 400, 'Faltan tus datos de contacto');
   const lineas = b.lineas.filter(l => l.id).map(l => ({ id: l.id, color: l.color, qty: l.qty }));
   if (!lineas.length) return error(res, 400, 'Carrito inválido');
-  const envio = b.envio && b.envio.tipo === 'domicilio' ? { tipo: 'domicilio', estado: b.envio.estado, direccion: b.envio.direccion } : { tipo: 'bodega' };
+  const envio = envioDe(b);
   await M.cargarTienda(); // precios y productos vigentes (lo que el admin dio de alta o cambió)
   // Si el carrito trae un producto que ya no está en la tienda (el admin lo ocultó o lo quitó), no se crea el pedido.
   const faltan = lineas.filter(l => !M.D().products.some(p => p.id === l.id));
@@ -38,10 +41,11 @@ module.exports = seguro(async (req, res) => {
   let cupon = null;
   if (b.cupon) {
     const cup = (await store.get('cupones', [])).find(x => x.codigo === CU.norm(b.cupon));
-    const ev = CU.evaluar(cup, M.calcular(lineas, { tipo: 'bodega' }).lineas.filter(l => l.id), M.D().products);
+    const calc = M.calcular(lineas, envio);
+    const ev = CU.evaluar(cup, calc.lineas.filter(l => l.id), M.D().products, { envio: calc.envio, tel: b.cliente.tel, ventas: await store.get('ventas', []) });
     if (!ev.ok) return error(res, 409, ev.motivo + ' Quita el cupón para continuar.');
-    cupon = { codigo: cup.codigo, descuento: ev.descuento, etiqueta: CU.etiqueta(cup) };
-    envio.descuento = ev.descuento;
+    // un cupón de envío gratis con envío que ya era gratis no se cuenta como usado
+    if (ev.descuento > 0) { cupon = { codigo: cup.codigo, descuento: ev.descuento, etiqueta: CU.etiqueta(cup) }; envio.descuento = ev.descuento; }
   }
   const folio = await M.folioNuevo();
   // el pedido del sitio también se reparte al azar para que un vendedor le dé seguimiento

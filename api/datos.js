@@ -67,9 +67,12 @@ async function describir(col, b, out) {
   }
   if (col === 'cupones') {
     const c = out.cupon || {}; const cod = c.codigo || b.codigo || '';
-    if (ac === 'crear') return ['Cupón', 'Creó el cupón ' + cod + ': ' + CU.etiqueta(c) + (c.vence ? ' · vence ' + c.vence : '') + (c.usosMax ? ' · máx. ' + c.usosMax + ' usos' : ''), cod];
-    if (ac === 'editar') return ['Cupón', (b.soloEstado ? (c.activo === false ? 'Pausó' : 'Reactivó') + ' el cupón ' + cod : 'Editó el cupón ' + cod + ': ' + CU.etiqueta(c)), cod];
-    if (ac === 'eliminar') return ['Cupón', 'Eliminó el cupón ' + cod, cod];
+    const USO_N = { unico: ' · un solo uso', cliente: ' · uno por cliente' };
+    if (ac === 'crear' && out.lote) return ['Cupón', 'Generó ' + out.cantidad + ' códigos únicos (lote ' + out.lote + '): ' + CU.etiqueta(c) + (c.vence ? ' · vence ' + c.vence : ''), out.lote];
+    if (ac === 'crear') return ['Cupón', 'Creó el cupón ' + cod + ': ' + CU.etiqueta(c) + (USO_N[c.uso] || '') + (c.vence ? ' · vence ' + c.vence : '') + (c.usosMax && c.uso !== 'unico' ? ' · máx. ' + c.usosMax + ' usos' : ''), cod];
+    if (ac === 'diseno') return null;
+    if (ac === 'editar') return ['Cupón', (b.soloEstado ? (c.activo === false ? 'Pausó' : 'Reactivó') + (out.lote ? ' el lote ' + out.lote + ' (' + out.cantidad + ' códigos)' : ' el cupón ' + cod) : 'Editó ' + (out.lote ? 'el lote ' + out.lote + ' (' + out.cantidad + ' códigos)' : 'el cupón ' + cod) + ': ' + CU.etiqueta(c)), out.lote || cod];
+    if (ac === 'eliminar') return ['Cupón', out.lote ? 'Eliminó el lote ' + out.lote + ' (' + out.cantidad + ' códigos)' : 'Eliminó el cupón ' + cod, out.lote || cod];
   }
   if (col === 'respuestas') {
     const r = out.respuesta || {}; const quien = r.alcance === 'equipo' ? ' (para todo el equipo)' : ' (personal)';
@@ -417,6 +420,17 @@ async function manejar(req, res) {
   if (c === 'cupones') {
     if (!esAdmin(u)) return error(res, 403, 'Solo el administrador maneja los cupones');
     const lista = await store.get('cupones', []);
+    if (ac === 'crear' && +b.cantidad > 1) {
+      // Lote de códigos únicos: cada código sirve una sola vez (para repartir uno por cliente).
+      let datos; try { datos = CU.normalizar({ ...b, uso: 'unico' }, M.D()); } catch (e) { return error(res, 400, e.message); }
+      const cantidad = Math.min(500, Math.round(+b.cantidad));
+      const lote = (CU.norm(b.prefijo) || 'CARDIAN').slice(0, 14);
+      if (lista.some(x => x.lote === lote)) return error(res, 409, 'Ya existe un lote con ese prefijo. Usa otro (ej. ' + lote + '2).');
+      const usados = new Set(lista.map(x => x.codigo)), nuevos = [];
+      while (nuevos.length < cantidad) { const codigo = CU.generar(lote, 5); if (!usados.has(codigo)) { usados.add(codigo); nuevos.push({ codigo, ...datos, lote, usos: 0, pedidos: 0, creado: ahora(), creadoPor: u.nombre }); } }
+      lista.unshift(...nuevos); await store.set('cupones', lista);
+      return ok(res, { cupon: { ...nuevos[0], estado: CU.estado(nuevos[0]) }, lote, cantidad, codigos: nuevos.map(x => x.codigo) });
+    }
     if (ac === 'crear') {
       let datos; try { datos = CU.normalizar(b, M.D()); } catch (e) { return error(res, 400, e.message); }
       let codigo = CU.norm(b.codigo);
@@ -427,10 +441,25 @@ async function manejar(req, res) {
       lista.unshift(cup); await store.set('cupones', lista);
       return ok(res, { cupon: { ...cup, estado: CU.estado(cup) } });
     }
+    // Acciones sobre un lote completo de códigos únicos (pausar, editar condiciones, diseño, eliminar).
+    if (b.lote) {
+      const del = lista.filter(x => x.lote === b.lote); if (!del.length) return error(res, 404, 'No existe ese lote');
+      if (ac === 'editar') {
+        let datos = null; if (!b.soloEstado) { try { datos = CU.normalizar({ ...b, uso: 'unico' }, M.D()); } catch (e) { return error(res, 400, e.message); } }
+        del.forEach(x => { if (datos) Object.assign(x, datos); else x.activo = b.activo !== false; x.editado = ahora(); x.editadoPor = u.nombre; });
+      } else if (ac === 'diseno') del.forEach(x => { x.diseno = CU.normalizarDiseno(b.diseno); });
+      else if (ac === 'eliminar') {
+        lista.splice(0, lista.length, ...lista.filter(x => x.lote !== b.lote));
+        await store.actualizar('eliminados', l => [{ cuando: ahora(), quien: u.nombre, tipo: 'Cupón', ref: 'Lote ' + b.lote, detalle: del.length + ' códigos · ' + CU.etiqueta(del[0]) + ' · ' + del.reduce((s, x) => s + (x.usos || 0), 0) + ' usos' }, ...l].slice(0, 100));
+      } else return error(res, 400, 'Acción desconocida');
+      await store.set('cupones', lista);
+      return ok(res, { ok: true, cupon: { ...del[0], estado: CU.estado(del[0]) }, lote: b.lote, cantidad: del.length });
+    }
     const cup = lista.find(x => x.codigo === CU.norm(b.codigo)); if (!cup) return error(res, 404, 'No existe ese cupón');
+    if (ac === 'diseno') { cup.diseno = CU.normalizarDiseno(b.diseno); await store.set('cupones', lista); return ok(res, { cupon: { ...cup, estado: CU.estado(cup) } }); }
     if (ac === 'editar') {
       if (b.soloEstado) cup.activo = b.activo !== false;
-      else { let datos; try { datos = CU.normalizar(b, M.D()); } catch (e) { return error(res, 400, e.message); } Object.assign(cup, datos); }
+      else { let datos; try { datos = CU.normalizar(cup.lote ? { ...b, uso: 'unico' } : b, M.D()); } catch (e) { return error(res, 400, e.message); } Object.assign(cup, datos); }
       cup.editado = ahora(); cup.editadoPor = u.nombre;
       await store.set('cupones', lista);
       return ok(res, { cupon: { ...cup, estado: CU.estado(cup) } });
