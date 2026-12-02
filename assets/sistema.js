@@ -381,11 +381,11 @@
   ];
   // Videos para mandarle al cliente por WhatsApp (viven en /videos/ y en la página /ayuda).
   const GUIAS_CLI = [
-    { id: 'comprar', titulo: 'Cómo comprar en la página', dur: '1:25' },
-    { id: 'oxxo', titulo: 'Cómo pagar en OXXO', dur: '1:01' },
-    { id: 'tarjeta', titulo: 'Pagar con tarjeta (a meses según tu tarjeta)', dur: '0:50' },
-    { id: 'cupon', titulo: 'Cómo usar un cupón de descuento', dur: '0:46' },
-    { id: 'envios', titulo: 'Envíos y entregas', dur: '0:41' },
+    { id: 'comprar', para: 'Para quien quiere comprar en la página y no sabe cómo.', titulo: 'Cómo comprar en la página', dur: '1:25', pie: 'Así compras en nuestra página, paso a paso 😊 Eliges tu mueble y color, llenas tus datos y pagas con tarjeta, en OXXO o con tu saldo. Envío gratis en CDMX y Edomex. *Precios sin IVA.' },
+    { id: 'oxxo', para: 'Para quien quiere pagar en efectivo.', titulo: 'Cómo pagar en OXXO', dur: '1:01', pie: 'Así pagas en efectivo en OXXO 🏪 OXXO acepta hasta $10,000 por pago; si tu pedido es mayor, te mando tu pago en partes.' },
+    { id: 'tarjeta', para: 'Para quien pregunta por pagar con tarjeta o a meses.', titulo: 'Pagar con tarjeta (a meses según tu tarjeta)', dur: '0:50', pie: 'Puedes pagar con tarjeta de crédito o débito, en una exhibición o a meses según tu tarjeta 💳 Nosotros nunca vemos los datos de tu tarjeta.' },
+    { id: 'cupon', para: 'Para quien recibió un cupón de descuento.', titulo: 'Cómo usar un cupón de descuento', dur: '0:46', pie: 'Así usas tu cupón de descuento 🎁 Con la liga que te mando se pone solo, o escribe el código en «Cupón de descuento» al pagar.' },
+    { id: 'envios', para: 'Para quien pregunta cuánto cuesta el envío o cómo se entrega.', titulo: 'Envíos y entregas', dur: '0:41', pie: 'Así funcionan los envíos 🚚 Gratis y armado en CDMX y Estado de México; a otros estados, tarifa fija según tu estado, o recoge en bodega sin costo.' },
   ];
   const guiaLiga = g => 'https://cardianmuebles.com/ayuda#' + g.id;
   function vistaTutoriales() {
@@ -1317,8 +1317,31 @@
   // Al elegir una, su texto llena la caja ({nombre} → nombre del cliente, {vendedor} → quien escribe) y su archivo
   // queda listo para enviarse junto con el mensaje. Se pueden editar antes de enviar.
   const rrTexto = (r, chat) => String(r.texto || '').replace(/\{nombre\}/g, ((chat && chat.nombre) || '').split(' ')[0] || '').replace(/\{vendedor\}/g, (S.yo.nombre || '').split(' ')[0]).replace(/¡Hola !/g, '¡Hola!').replace(/Hola ,/g, 'Hola,');
-  function rrAbrir(filtro, desdeBarra = true) {
+  // Videos de ayuda para el cliente (los mismos de /ayuda): se mandan como video, con un mensaje corto.
+  function vidAbrir() {
     const box = $('#waRR'); if (!box) return;
+    box.dataset.vid = '1';
+    box.innerHTML = `<div class="rr-top"><span>🎬 Enviar video al cliente</span><a class="btn sm" href="#/tutoriales">Verlos</a></div>
+      <div class="vid-lista">${GUIAS_CLI.map(g => `<button type="button" data-vid="${g.id}"><img src="/videos/${g.id}.jpg" alt="" loading="lazy"><span><b>${esc(g.titulo)}</b><small><b class="vid-para">${esc(g.para)}</b> ${g.dur} min. Se manda con este texto: «${esc(g.pie)}»</small></span><em class="vid-env">Enviar</em></button>`).join('')}</div>`;
+    box.hidden = false;
+    $$('[data-vid]', box).forEach(b => b.onclick = () => vidEnviar(GUIAS_CLI.find(g => g.id === b.dataset.vid)));
+  }
+  let vidEnviando = false;
+  async function vidEnviar(g) {
+    const jid = S.wa.activo; if (!g || !jid || vidEnviando) return;
+    vidEnviando = true; $$('[data-vid]').forEach(b => { b.disabled = true; });
+    toast('Enviando el video «' + g.titulo + '»…');
+    try {
+      const r = await fetch('/videos/' + g.id + '.mp4'); if (!r.ok) throw new Error('No se pudo cargar el video');
+      const file = new File([await r.blob()], 'Cardian - ' + g.titulo + '.mp4', { type: 'video/mp4' });
+      await waEnviarArchivo(jid, file, g.pie);
+      rrCerrar(); toast('Video enviado');
+      await Promise.all([waCargarMensajes(jid), waCargarChats()]); vistaWhatsApp();
+    } catch (e) { toast(e.message || 'No se pudo enviar el video'); $$('[data-vid]').forEach(b => { b.disabled = false; }); }
+    vidEnviando = false;
+  }
+  function rrAbrir(filtro, desdeBarra = true) {
+    const box = $('#waRR'); if (!box) return; delete box.dataset.vid;
     S.wa.rr = { filtro: filtro || '', desdeBarra };
     const q = (filtro || '').toLowerCase();
     // primero las que empiezan con el atajo escrito, luego las que lo tienen en el título y al final en el texto
@@ -1340,7 +1363,7 @@
     $('#rrNueva').onclick = () => { rrCerrar(); formRespuesta(null); };
     $('#rrAdmin').onclick = () => { rrCerrar(); adminRespuestas(); };
   }
-  function rrCerrar() { const box = $('#waRR'); if (box) { box.hidden = true; box.innerHTML = ''; } S.wa.rr = null; }
+  function rrCerrar() { const box = $('#waRR'); if (box) { box.hidden = true; box.innerHTML = ''; delete box.dataset.vid; } S.wa.rr = null; }
   // Sube un archivo por partes (la base guarda valores chicos); devuelve { nombre, tipo, tam, url }.
   async function subirAdjunto(file, avance) {
     const ini = await api('/api/adjuntos', { accion: 'iniciar', nombre: file.name, tipo: file.type, tam: file.size });
@@ -1490,7 +1513,7 @@
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
-        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><textarea id="waTxt" rows="1" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
+        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><textarea id="waTxt" rows="1" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
       </div>`;
     }
 
@@ -1562,6 +1585,7 @@
       };
       const ax = $('#waAdjX'); if (ax) ax.onclick = () => { delete S.wa.adjunto[jidAct]; vistaWhatsApp(); };
       $('#waRap').onclick = () => { if ($('#waRR').hidden) rrAbrir('', false); else rrCerrar(); };
+      $('#waVid').onclick = () => { const box = $('#waRR'); if (!box.hidden && box.dataset.vid) { rrCerrar(); return; } vidAbrir(); };
       form.onsubmit = async e => {
         e.preventDefault();
         const t = ta.value.trim(); const adj = S.wa.adjunto[jidAct];

@@ -364,3 +364,16 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 @media (max-width:700px){.cup-dis{grid-template-columns:1fr}.cup-lienzo{position:static;max-width:280px;margin:0 auto}.cup-acc{white-space:normal}.cup-acc .btn{margin:2px 0}}
 
 .guias-cli{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.guias-cli video{aspect-ratio:9/16;object-fit:cover}
+
+/* Videos de ayuda en el chat */
+.wa-rr .vid-lista{overflow-y:auto;display:grid;gap:2px;padding:6px}
+.wa-rr .vid-lista button{display:flex;gap:12px;align-items:center;text-align:left;border:0;background:none;border-radius:10px;padding:8px;cursor:pointer;font:inherit;color:inherit}
+.wa-rr .vid-lista button:hover{background:#f3f5f6}.wa-rr .vid-lista button:disabled{opacity:.5;cursor:default}
+.wa-rr .vid-lista img{width:44px;height:78px;object-fit:cover;border-radius:6px;flex:none;background:#ddd}
+.wa-rr .vid-lista b{display:block;font-size:13.5px}.wa-rr .vid-lista small{display:block;color:#667781;font-size:12px;margin-top:2px;line-height:1.35}
+
+#waVid{width:auto;padding:0 12px;white-space:nowrap;font-size:13px;font-weight:600}
+.wa-rr .vid-lista .vid-para{display:block;color:#1c1712;font-size:12.5px;font-weight:600;margin-bottom:2px}
+.wa-rr .vid-lista .vid-env{margin-left:auto;flex:none;font-style:normal;background:#25d366;color:#fff;font-weight:600;font-size:12.5px;border-radius:999px;padding:6px 14px}
+.wa-rr .vid-lista span{flex:1;min-width:0}
+@media (max-width:700px){#waVid{padding:0 10px}#waVid .vid-txt{display:none}}
