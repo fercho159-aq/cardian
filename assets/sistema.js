@@ -73,6 +73,14 @@
   const waLink = (tel, txt) => `https://wa.me/52${tel}?text=${encodeURIComponent(txt)}`;
   const ticketUrl = (folio, k) => `/ticket?f=${folio}&k=${k}`;
   const badge = (e, map) => `<span class="badge ${e}">${esc((map || ESTADO_V)[e] || e)}</span>`;
+  // Lee cantidades de dinero como las escribe la gente: «13,500», «$13,500.50», «13 500», «13.5».
+  const num = v => {
+    let t = String(v == null ? '' : v).replace(/[^\d.,-]/g, '');
+    if (t.includes(',') && t.includes('.')) t = t.replace(/,/g, '');
+    else if (/,\d{3}(?!\d)/.test(t)) t = t.replace(/,/g, '');
+    else t = t.replace(',', '.');
+    const n = parseFloat(t); return isFinite(n) ? n : 0;
+  };
   const opts = (list, val, vacio) => (vacio ? `<option value="">${vacio}</option>` : '') + list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
 
   // ───────── modal genérico ─────────
@@ -272,7 +280,7 @@
     $('#mq').oninput = () => { f.q = $('#mq').value; vistaMuebles(); const i = $('#mq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
     $$('[data-mc]').forEach(b => b.onclick = () => { f.cat = b.dataset.mc; vistaMuebles(); });
     $$('[data-vender]').forEach(b => b.onclick = () => formVenta(null, { id: b.dataset.vender }));
-    $$('[data-mxp]').forEach(b => b.onclick = async () => { const e = S.catalogo.extras.find(x => x.id === b.dataset.mxp); const v = prompt('Nuevo precio de ' + e.nombre + ' (sin IVA):', e.precio); if (v === null) return; try { await api('/api/datos?c=modelos', { accion: 'editar', id: e.id, precio: +v }); toast('Precio actualizado'); await cargar(); vistaMuebles(); } catch (x) { toast(x.message); } });
+    $$('[data-mxp]').forEach(b => b.onclick = async () => { const e = S.catalogo.extras.find(x => x.id === b.dataset.mxp); const v = prompt('Nuevo precio de ' + e.nombre + ' (sin IVA):', e.precio); if (v === null) return; if (!(num(v) > 0)) return toast('Escribe el precio, por ejemplo 13500'); try { await api('/api/datos?c=modelos', { accion: 'editar', id: e.id, precio: num(v) }); toast('Precio actualizado'); await cargar(); vistaMuebles(); } catch (x) { toast(x.message); } });
     $$('[data-mxq]').forEach(b => b.onclick = async () => { const e = S.catalogo.extras.find(x => x.id === b.dataset.mxq); if (!confirm('¿Quitar «' + e.nombre + '» de la lista? Las ventas que ya lo tienen no cambian.')) return; try { await api('/api/datos?c=modelos', { accion: 'quitar', id: e.id }); toast('Modelo quitado de la lista'); await cargar(); vistaMuebles(); } catch (x) { toast(x.message); } });
     $$('[data-copiar]').forEach(b => b.onclick = () => { const p = D.products.find(x => x.id === b.dataset.copiar); navigator.clipboard.writeText(infoWa(p)).then(() => toast('Info copiada: pégala en WhatsApp'), () => toast('No se pudo copiar')); });
   }
@@ -312,9 +320,9 @@
       <div class="fields">
         <div class="field"><label>Nombre del producto</label><input class="input" id="pN" maxlength="70" value="${esc(p.name || '')}" placeholder="Ej. Sala Roma"></div>
         <div class="field"><label>Categoría</label><select class="input" id="pC">${opts(D.categories.map(c => [c.id, c.name]), p.cat)}</select></div>
-        <div class="field"><label>Precio (sin IVA)</label><input class="input" id="pP" type="number" min="1" step="1" value="${p.price || ''}" placeholder="Ej. 18500"></div>
+        <div class="field"><label>Precio (sin IVA)</label><input class="input" id="pP" type="text" inputmode="decimal" autocomplete="off" min="1" step="1" value="${p.price || ''}" placeholder="Ej. 18500"></div>
         <div class="field"><label>Tipo (una línea)</label><input class="input" id="pT" maxlength="70" value="${esc(p.type || '')}" placeholder="Ej. Juego 3-2-1 con reposet"></div>
-        <div class="field"><label>Precio de oferta (opcional)</label><input class="input" id="pOf" type="number" min="0" step="1" value="${(p.oferta && p.oferta.price) || ''}" placeholder="Déjalo vacío si no hay descuento"><span class="note" id="pOfN">En la tienda sale el precio normal tachado y este como precio a pagar.</span></div>
+        <div class="field"><label>Precio de oferta (opcional)</label><input class="input" id="pOf" type="text" inputmode="decimal" autocomplete="off" min="0" step="1" value="${(p.oferta && p.oferta.price) || ''}" placeholder="Déjalo vacío si no hay descuento"><span class="note" id="pOfN">En la tienda sale el precio normal tachado y este como precio a pagar.</span></div>
         <div class="field"><label>Oferta válida hasta (opcional)</label><input class="input" id="pOfH" type="date" value="${(p.oferta && p.oferta.hasta) || ''}"><span class="note">Ese día todavía aplica; al siguiente vuelve solo al precio normal.</span></div>
         <div class="field full"><label>Descripción corta</label><input class="input" id="pS" maxlength="180" value="${esc(p.short || '')}" placeholder="Lo que se lee junto al precio"></div>
         <div class="field full"><label>Descripción completa</label><textarea class="input" id="pD" maxlength="900" style="min-height:90px" placeholder="Materiales, qué incluye, para cuántas personas…">${esc(p.desc || '')}</textarea></div>
@@ -337,19 +345,19 @@
     $('#pFile').onchange = async () => { const fl = [...$('#pFile').files]; $('#pFile').value = ''; for (const file of fl) { if (fotos.length >= 6) { toast('Máximo 6 fotos'); break; } try { fotos.push({ data: await comprimirFoto(file) }); } catch (e) { toast(e.message); } } pintarFotos(); };
     $$('#pCol input').forEach(c => c.onchange = () => { c.checked ? colores.add(c.value) : colores.delete(c.value); c.parentElement.classList.toggle('on', c.checked); });
     const sync = () => { $('#pDi').disabled = $('#pSt').value === 'inmediata'; }; $('#pSt').onchange = sync; sync();
-    const notaOf = () => { const n = +$('#pP').value, o = +$('#pOf').value; $('#pOfN').textContent = o > 0 && n > 0 ? (o < n ? 'Descuento de ' + Math.round((1 - o / n) * 100) + ' % (' + fmt(n - o) + ' menos). En la tienda sale ' + fmt(n) + ' tachado.' : 'Debe ser menor al precio normal.') : 'En la tienda sale el precio normal tachado y este como precio a pagar.'; };
+    const notaOf = () => { const n = num($('#pP').value), o = num($('#pOf').value); $('#pOfN').textContent = o > 0 && n > 0 ? (o < n ? 'Descuento de ' + Math.round((1 - o / n) * 100) + ' % (' + fmt(n - o) + ' menos). En la tienda sale ' + fmt(n) + ' tachado.' : 'Debe ser menor al precio normal.') : 'En la tienda sale el precio normal tachado y este como precio a pagar.'; };
     $('#pOf').oninput = notaOf; $('#pP').oninput = notaOf; notaOf();
     $('#pOk').onclick = async () => {
       if ($('#pN').value.trim().length < 3) return toast('Escribe el nombre del producto');
-      if (!(+$('#pP').value > 0)) return toast('Escribe el precio (sin IVA)');
-      if (+$('#pOf').value > 0 && +$('#pOf').value >= +$('#pP').value) return toast('El precio de oferta debe ser menor al precio normal');
+      if (!(num($('#pP').value) > 0)) return toast('Escribe el precio (sin IVA)');
+      if (num($('#pOf').value) > 0 && num($('#pOf').value) >= num($('#pP').value)) return toast('El precio de oferta debe ser menor al precio normal');
       if (!fotos.length) return toast('Sube al menos una foto');
       const btn = $('#pOk'); btn.disabled = true; btn.textContent = 'Guardando…';
       try {
         for (const x of fotos) if (x.data) { const r = await api('/api/tienda', { data: x.data }); x.src = r.ruta; delete x.data; }
-        const datos = { name: $('#pN').value, cat: $('#pC').value, price: +$('#pP').value, type: $('#pT').value, short: $('#pS').value, desc: $('#pD').value, imgs: fotos.map(x => x.src),
+        const datos = { name: $('#pN').value, cat: $('#pC').value, price: num($('#pP').value), type: $('#pT').value, short: $('#pS').value, desc: $('#pD').value, imgs: fotos.map(x => x.src),
           tapiz: Object.keys(D.TAPIZ).filter(k => colores.has(k)), defaultColor: p.defaultColor, stock: $('#pSt').value, dias: +$('#pDi').value || 15,
-          oferta: +$('#pOf').value > 0 ? { price: +$('#pOf').value, hasta: $('#pOfH').value } : null };
+          oferta: num($('#pOf').value) > 0 ? { price: num($('#pOf').value), hasta: $('#pOfH').value } : null };
         if (!base) Object.assign(datos, { dims: { largo: +$('#pL').value || 0, fondo: +$('#pFo').value || 0, alto: +$('#pA').value || 0 }, factor: +$('#pFa').value || 1, bultos: p.bultos || 1 });
         await api('/api/datos?c=tienda', { accion: 'guardar', id: id || undefined, datos, oculto: !$('#pPub').checked });
         m.cerrar(); toast(id ? 'Producto actualizado' : 'Producto publicado en la tienda'); await cargar(); render();
@@ -453,8 +461,8 @@
       <div class="cup-form">
         <section><h3><i>1</i>¿Qué descuento da?</h3>
           ${seg('tipo', [['porcentaje', 'Porcentaje %'], ['monto', 'Monto fijo $'], ['envio', 'Envío gratis']], c ? c.tipo : 'porcentaje')}
-          <div class="fields" id="kValBox"><div class="field"><label id="kValL">Descuento</label><input class="input" id="kVal" type="number" min="1" step="1" value="${c && c.valor ? c.valor : ''}"></div>
-            <div class="field" id="kTopeBox"><label>Descuento máximo en $ (opcional)</label><input class="input" id="kTope" type="number" min="0" step="1" value="${c && c.tope ? c.tope : ''}" placeholder="Sin tope"></div></div>
+          <div class="fields" id="kValBox"><div class="field"><label id="kValL">Descuento</label><input class="input" id="kVal" type="text" inputmode="decimal" autocomplete="off" min="1" step="1" value="${c && c.valor ? c.valor : ''}"></div>
+            <div class="field" id="kTopeBox"><label>Descuento máximo en $ (opcional)</label><input class="input" id="kTope" type="text" inputmode="decimal" autocomplete="off" min="0" step="1" value="${c && c.tope ? c.tope : ''}" placeholder="Sin tope"></div></div>
           <p class="note" id="kEnvNota" hidden>El cliente no paga el envío a ningún estado. En CDMX y Estado de México el envío ya es gratis.</p></section>
         <section><h3><i>2</i>¿En qué productos?</h3>
           ${seg('alc', [['todo', 'Toda la tienda'], ['elegir', 'Elegir categorías o productos']], sel.size ? 'elegir' : 'todo')}
@@ -473,7 +481,7 @@
           </div></section>
         <section><h3><i>4</i>Condiciones (opcionales)</h3>
           <div class="fields">
-            <div class="field"><label>Compra mínima</label><input class="input" id="kMin" type="number" min="0" step="1" value="${c && c.minimo ? c.minimo : ''}" placeholder="Sin mínimo"></div>
+            <div class="field"><label>Compra mínima</label><input class="input" id="kMin" type="text" inputmode="decimal" autocomplete="off" min="0" step="1" value="${c && c.minimo ? c.minimo : ''}" placeholder="Sin mínimo"></div>
             <div class="field"><label>Válido desde</label><input class="input" id="kDes" type="date" value="${c && c.desde ? c.desde : ''}"></div>
             <div class="field"><label>Vence</label><input class="input" id="kVen" type="date" value="${c && c.vence ? c.vence : ''}"><span class="note">Ese día todavía sirve.</span></div>
             <div class="field full"><label>Nota interna</label><input class="input" id="kNota" maxlength="120" value="${esc(c ? c.nota || '' : '')}" placeholder="Ej. Campaña de Navidad"></div>
@@ -488,7 +496,7 @@
     $('#kBusP').oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('.cup-prods label').forEach(l => { l.hidden = q && !l.dataset.n.includes(q); }); };
     const gen = $('#kGenC'); if (gen) gen.onclick = () => { const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $('#kCod').value = 'CARDIAN-' + Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''); pintar(); };
     const alcance = () => val('alc') === 'todo' ? ['todo'] : $$('#kAlcBox input:checked').map(x => x.value);
-    const datos = () => ({ tipo: val('tipo'), valor: +$('#kVal').value || 0, tope: +$('#kTope').value || 0, alcance: alcance(), uso: uso() === 'lote' ? 'unico' : uso(), usosMax: +$('#kUsos').value || 0, minimo: +$('#kMin').value || 0, desde: $('#kDes').value, vence: $('#kVen').value, nota: $('#kNota').value, activo: $('#kAct').checked });
+    const datos = () => ({ tipo: val('tipo'), valor: num($('#kVal').value) || 0, tope: num($('#kTope').value) || 0, alcance: alcance(), uso: uso() === 'lote' ? 'unico' : uso(), usosMax: +$('#kUsos').value || 0, minimo: num($('#kMin').value) || 0, desde: $('#kDes').value, vence: $('#kVen').value, nota: $('#kNota').value, activo: $('#kAct').checked });
     function pintar() {
       const t = val('tipo'), u = uso();
       $('#kValBox').hidden = t === 'envio'; $('#kEnvNota').hidden = t !== 'envio'; $('#kTopeBox').hidden = t !== 'porcentaje';
@@ -740,12 +748,12 @@
       <select class="input" data-k="id">${prodOpts(l.id || '__manual')}</select>
       ${p ? `<select class="input" data-k="color">${opts([['', 'Color…']].concat(p.tapiz.map(t => [t, C.tapiz[t].name])), l.color)}</select>` : e ? `<input class="input" value="Agregado por ${esc((e.creadoNombre || '').split(' ')[0] || 'el equipo')}" readonly tabindex="-1">` : `<input class="input" data-k="nombre" placeholder="Modelo que vendiste" value="${esc(l.nombre)}">`}
       <input class="input" data-k="qty" type="number" min="1" value="${l.qty}" title="Cantidad">
-      <input class="input" data-k="unit" type="number" min="0" value="${p ? precioDe(p, l.color) : (l.unit || '')}" ${p ? 'readonly' : 'placeholder="Precio"'} title="${p ? 'Precio de lista' : 'Precio unitario que cobraste'}">
+      <input class="input" data-k="unit" type="text" inputmode="decimal" autocomplete="off" min="0" value="${p ? precioDe(p, l.color) : (l.unit || '')}" ${p ? 'readonly' : 'placeholder="Precio"'} title="${p ? 'Precio de lista' : 'Precio unitario que cobraste'}">
       <button type="button" class="x" data-del>×</button>${!p && !e ? `<label class="chk guardar-modelo"><input type="checkbox" data-k="guardar" ${l.guardar !== false ? 'checked' : ''}> Agregar este modelo a la lista del sistema (no sale en la página web; queda para la próxima venta y el administrador lo ve en su control)</label>` : ''}</div>`; };
     const origenes = Object.entries(ORIGEN).filter(([k]) => admin() || !ORIGEN_ADMIN.includes(k));
     const vendedoresOpts = () => S.usuarios.filter(u => u.activo).sort((a, b) => (a.rol === 'admin') - (b.rol === 'admin') || a.nombre.localeCompare(b.nombre)).map(u => [u.id, u.nombre + (u.rol === 'admin' ? ' (admin)' : '')]);
     const precioDe = (p, color) => p.precio;
-    const calc = () => { const sub = lineas.reduce((s, l) => { const p = C.productos.find(x => x.id === l.id); return s + (p ? p.precio : +l.unit || 0) * (+l.qty || 1); }, 0); const env = +($('#envCosto') && $('#envCosto').value) || 0; const desc = +($('#desc') && $('#desc').value) || 0; const base = Math.max(0, sub + env - desc); const iva = $('#facV') && $('#facV').checked ? Math.round(base * 0.16) : 0; return { sub, env, desc, iva, total: base + iva }; };
+    const calc = () => { const sub = lineas.reduce((s, l) => { const p = C.productos.find(x => x.id === l.id); return s + (p ? p.precio : +l.unit || 0) * (+l.qty || 1); }, 0); const env = num($('#envCosto') && $('#envCosto').value); const desc = num($('#desc') && $('#desc').value); const base = Math.max(0, sub + env - desc); const iva = $('#facV') && $('#facV').checked ? Math.round(base * 0.16) : 0; return { sub, env, desc, iva, total: base + iva }; };
     const m = modal(lead ? 'Registrar venta de ' + esc(lead.nombre || lead.tel) : 'Nuevo pedido', `
       <div class="fields">
         <div class="field"><label>Cliente</label><input class="input" id="cNombre" value="${esc(lead ? lead.nombre : '')}" placeholder="Nombre completo"></div>
@@ -760,8 +768,8 @@
         <div class="field"><label>Entrega</label><select class="input" id="envTipo"><option value="bodega">Recoger en bodega</option><option value="domicilio">Envío a domicilio</option></select></div>
         <div class="field"><label>Estado de entrega</label><select class="input" id="envEstado">${opts(C.estados, 'Ciudad de México')}</select></div>
         <div class="field full" id="dirWrap" hidden><label>Dirección</label><input class="input" id="envDir" placeholder="Calle, número, colonia, municipio"></div>
-        <div class="field"><label>Costo de envío</label><input class="input" id="envCosto" type="number" min="0" value="0"><span class="note">Se sugiere con la tarifa del estado; puedes cambiarlo.</span></div>
-        <div class="field"><label>Descuento</label><input class="input" id="desc" type="number" min="0" value="0"></div>
+        <div class="field"><label>Costo de envío</label><input class="input" id="envCosto" type="text" inputmode="decimal" autocomplete="off" min="0" value="0"><span class="note">Se sugiere con la tarifa del estado; puedes cambiarlo.</span></div>
+        <div class="field"><label>Descuento</label><input class="input" id="desc" type="text" inputmode="decimal" autocomplete="off" min="0" value="0"></div>
         <div class="field"><label>Pago inicial (opcional)</label><input class="input" id="p0" type="number" min="0" placeholder="0"></div>
         <div class="field"><label>Método del pago</label><select class="input" id="p0m">${opts(METODOS, 'efectivo')}</select></div>
         <div class="field full"><label>Notas internas</label><input class="input" id="notas" placeholder="Referencia, acuerdos, lo que se platicó…"></div>
@@ -780,7 +788,7 @@
       `<button class="btn primary sm" id="guardarV">Guardar y generar folio</button>`, { wide: true });
     const pintar = () => { $('#lineas').innerHTML = lineas.map(lineaHtml).join(''); $$('#lineas .linea').forEach(row => {
       const i = +row.dataset.i;
-      $$('[data-k]', row).forEach(inp => inp.onchange = inp.oninput = () => { const k = inp.dataset.k; if (k === 'id') { if (inp.value === '__manual') { lineas[i] = { id: null, nombre: '', unit: 0, qty: lineas[i].qty, color: '', guardar: true }; } else { lineas[i] = lineaDe(inp.value, lineas[i].qty); } pintar(); } else { lineas[i][k] = inp.type === 'checkbox' ? inp.checked : inp.value; totales(); } });
+      $$('[data-k]', row).forEach(inp => inp.onchange = inp.oninput = () => { const k = inp.dataset.k; if (k === 'id') { if (inp.value === '__manual') { lineas[i] = { id: null, nombre: '', unit: 0, qty: lineas[i].qty, color: '', guardar: true }; } else { lineas[i] = lineaDe(inp.value, lineas[i].qty); } pintar(); } else { lineas[i][k] = inp.type === 'checkbox' ? inp.checked : k === 'unit' ? num(inp.value) : inp.value; totales(); } });
       $('[data-del]', row).onclick = () => { if (lineas.length > 1) { lineas.splice(i, 1); pintar(); } };
     }); totales(); };
     const totales = () => { const c = calc(); $('#tot').innerHTML = `<div><span>Subtotal</span><span>${fmt(c.sub)}</span></div><div><span>Envío</span><span>${fmt(c.env)}</span></div>${c.desc ? `<div><span>Descuento</span><span>−${fmt(c.desc)}</span></div>` : ''}${c.iva ? `<div><span>IVA 16 % (factura)</span><span>${fmt(c.iva)}</span></div>` : ''}<div class="t"><span>Total</span><span>${fmt(c.total)}</span></div>`; };
@@ -805,7 +813,7 @@
       try {
         const r = await api('/api/datos?c=ventas', { accion: 'crear', cliente: { nombre: $('#cNombre').value, tel, email: $('#cEmail').value }, origen: $('#origen').value, sucursal: $('#suc').value, vendedorId: $('#vend') ? $('#vend').value : undefined,
           lineas: lineas.map(l => ({ id: l.id, color: l.color || undefined, qty: +l.qty || 1, nombre: l.nombre, unit: +l.unit || 0 })),
-          envio: { tipo: $('#envTipo').value, estado: $('#envEstado').value, direccion: $('#envDir').value, costo: +$('#envCosto').value || 0, descuento: +$('#desc').value || 0 },
+          envio: { tipo: $('#envTipo').value, estado: $('#envEstado').value, direccion: $('#envDir').value, costo: num($('#envCosto').value) || 0, descuento: num($('#desc').value) || 0 },
           pagoInicial: +$('#p0').value ? { monto: +$('#p0').value, metodo: $('#p0m').value } : null, notas: $('#notas').value, leadId: lead ? lead.id : null,
           factura: $('#facV').checked ? { razon: $('#facR').value.trim(), rfc: $('#facRfc').value.trim().toUpperCase() } : null,
           etapa: $('#etV').value, fechaEntrega: $('#feV').value, notaCliente: $('#ncV').value.trim() });
@@ -842,7 +850,7 @@
             <div class="box" style="padding:14px 16px"><h2 style="font-size:14px">Pagos</h2>
               <div class="pagos">${(vv.pagos || []).map(p => `<div><span>${fecha(p.cuando)}<br><small>${esc(METODO_N[p.metodo] || p.metodo)}${p.ref ? ' · ' + esc(p.ref) : ''} · ${esc(p.quien || '')}</small></span><span class="num"><b>${fmt(p.monto)}</b>${admin() ? ` <button class="x" data-qp="${p.id}" title="Quitar" style="border:none;background:none;cursor:pointer;color:var(--muted)">×</button>` : ''}</span></div>`).join('') || '<div class="note">Sin pagos todavía.</div>'}</div>
               <div class="saldo"><span>${saldo(vv) > 0 ? 'Saldo por cobrar' : 'Pagado completo'}</span><b>${saldo(vv) > 0 ? fmt(saldo(vv)) : fmt(pagado(vv))}</b></div>
-              ${saldo(vv) > 0 && vv.estado !== 'cancelado' ? `<div class="fields" style="margin-top:12px"><div class="field"><label>Registrar pago</label><input class="input" id="abMonto" type="number" min="1" placeholder="${saldo(vv)}"></div><div class="field"><label>Método</label><select class="input" id="abMet">${opts(METODOS, 'efectivo')}</select></div><div class="field full"><input class="input" id="abRef" placeholder="Referencia o nota (opcional)"></div></div><button class="btn primary sm" id="abonar" style="width:100%">Guardar pago</button>${S.ajustes.mpConfigurado ? `<button class="btn sm" id="mpLink" style="width:100%;margin-top:8px">Enlace de pago Mercado Pago</button>` : ''}` : ''}
+              ${saldo(vv) > 0 && vv.estado !== 'cancelado' ? `<div class="fields" style="margin-top:12px"><div class="field"><label>Registrar pago</label><input class="input" id="abMonto" type="text" inputmode="decimal" autocomplete="off" min="1" placeholder="${saldo(vv)}"></div><div class="field"><label>Método</label><select class="input" id="abMet">${opts(METODOS, 'efectivo')}</select></div><div class="field full"><input class="input" id="abRef" placeholder="Referencia o nota (opcional)"></div></div><button class="btn primary sm" id="abonar" style="width:100%">Guardar pago</button>${S.ajustes.mpConfigurado ? `<button class="btn sm" id="mpLink" style="width:100%;margin-top:8px">Enlace de pago Mercado Pago</button>` : ''}` : ''}
             </div>
             <div class="box" style="padding:14px 16px;margin-top:12px"><h2 style="font-size:14px">Estado del pago</h2>${admin() ? `<select class="input" id="estV">${opts(Object.entries(ESTADO_V), vv.estado)}</select>
               <div class="field" style="margin-top:10px"><label>Vendedor asignado</label><select class="input" id="asigV">${opts(S.usuarios.filter(u => u.activo || u.id === vv.vendedorId).sort((a, b) => (a.rol === 'admin') - (b.rol === 'admin') || a.nombre.localeCompare(b.nombre)).map(u => [u.id, u.nombre + (u.rol === 'admin' ? ' (admin)' : '')]), vv.vendedorId, 'Sin vendedor')}</select></div>` : `<div>${badge(vv.estado)}</div><p class="note" style="margin:6px 0 0">Se actualiza solo al registrar pagos.</p>`}
@@ -850,7 +858,7 @@
             </div>
           </div>
         </div>`;
-      const ab = $('#abonar'); if (ab) ab.onclick = async () => { const monto = +$('#abMonto').value; if (!monto) return toast('Escribe el monto'); try { await api('/api/datos?c=ventas', { accion: 'abonar', folio, monto, metodo: $('#abMet').value, ref: $('#abRef').value }); toast('Pago registrado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
+      const ab = $('#abonar'); if (ab) ab.onclick = async () => { const monto = num($('#abMonto').value); if (!monto) return toast('Escribe el monto'); try { await api('/api/datos?c=ventas', { accion: 'abonar', folio, monto, metodo: $('#abMet').value, ref: $('#abRef').value }); toast('Pago registrado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       $$('[data-qp]').forEach(b => b.onclick = async () => { if (!confirm('¿Quitar este pago?')) return; try { await api('/api/datos?c=ventas', { accion: 'quitarPago', folio, pagoId: b.dataset.qp }); await cargar(); pintar(); } catch (e) { toast(e.message); } });
       const guardarSeg = async datos => { await api('/api/datos?c=ventas', { accion: 'etapa', folio, ...datos }); await cargar(); pintar(); };
       $$('[data-et]').forEach(b => b.onclick = async () => { try { await guardarSeg({ etapa: b.dataset.et, fechaEntrega: $('#feEnt').value, notaCliente: $('#notaCli').value }); toast('Pedido: ' + ETAPA_V[b.dataset.et]); enviarEstado(folio, k); } catch (e) { toast(e.message); } });
@@ -860,12 +868,12 @@
       const asg = $('#asigV'); if (asg) asg.onchange = async () => { try { await api('/api/datos?c=ventas', { accion: 'editar', folio, vendedorId: asg.value }); toast('Venta asignada a ' + nombreU(asg.value)); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       const mpb = $('#mpLink'); if (mpb) mpb.onclick = () => {
         const sal = saldo(S.ventas.find(x => x.folio === folio));
-        const m3 = modal('Enlace de pago · ' + folio, `<div class="field"><label>¿Por cuánto?</label><input class="input" id="mpMon" type="number" min="10" max="${sal}" value="${sal}"></div>
+        const m3 = modal('Enlace de pago · ' + folio, `<div class="field"><label>¿Por cuánto?</label><input class="input" id="mpMon" type="text" inputmode="decimal" autocomplete="off" min="10" max="${sal}" value="${sal}"></div>
           <p class="note">Saldo por cobrar: <b>${fmt(sal)}</b>. Puedes pedir una parte (anticipo).${sal > 10000 ? ' <b>En OXXO se paga máximo $10,000 por ficha:</b> si el cliente pagará en OXXO, manda enlaces de hasta $10,000, uno a la vez.' : ''}</p>
           ${sal > 10000 ? `<div class="chips" style="margin-top:8px"><button type="button" class="btn sm" data-mon="10000">$10,000 (OXXO)</button><button type="button" class="btn sm" data-mon="${Math.ceil(sal / 2)}">Mitad: ${fmt(Math.ceil(sal / 2))}</button><button type="button" class="btn sm" data-mon="${sal}">Todo</button></div>` : ''}`,
           '<button class="btn primary sm" id="mpOk">Crear enlace y copiar</button>');
         $$('[data-mon]').forEach(b => b.onclick = () => { $('#mpMon').value = b.dataset.mon; });
-        $('#mpOk').onclick = async () => { try { const r = await api('/api/mp', { accion: 'enlace', folio, monto: +$('#mpMon').value }); await navigator.clipboard.writeText(r.url).catch(() => {}); m3.cerrar(); toast('Enlace de pago por ' + fmt(r.monto) + ' copiado: pégalo en WhatsApp'); window.open(r.url, '_blank'); await cargar(); } catch (e) { toast(e.message); } };
+        $('#mpOk').onclick = async () => { try { const r = await api('/api/mp', { accion: 'enlace', folio, monto: num($('#mpMon').value) }); await navigator.clipboard.writeText(r.url).catch(() => {}); m3.cerrar(); toast('Enlace de pago por ' + fmt(r.monto) + ' copiado: pégalo en WhatsApp'); window.open(r.url, '_blank'); await cargar(); } catch (e) { toast(e.message); } };
       };
       $('#editV').onclick = () => { const vv2 = S.ventas.find(x => x.folio === folio); const m2 = modal('Editar venta ' + folio, `<div class="fields"><div class="field"><label>Nombre</label><input class="input" id="eN" value="${esc(vv2.cliente.nombre)}"></div><div class="field"><label>WhatsApp</label><input class="input" id="eT" value="${vv2.cliente.tel}"></div><div class="field"><label>Correo</label><input class="input" id="eE" value="${esc(vv2.cliente.email || '')}"></div><div class="field"><label>Sucursal</label><input class="input" id="eS" value="${esc(vv2.sucursal || '')}"></div>${admin() ? `<div class="field"><label>Vendedor</label><select class="input" id="eV">${opts(S.usuarios.map(u => [u.id, u.nombre]), vv2.vendedorId, 'Sin vendedor')}</select></div>` : ''}<div class="field full"><label>Dirección de entrega</label><input class="input" id="eD" value="${esc(vv2.envio.direccion || '')}"></div><div class="field full"><label>Notas</label><input class="input" id="eNo" value="${esc(vv2.notas || '')}"></div></div>`, `<button class="btn primary sm" id="okE">Guardar</button>`);
         $('#okE').onclick = async () => { try { await api('/api/datos?c=ventas', { accion: 'editar', folio, cliente: { nombre: $('#eN').value, tel: $('#eT').value, email: $('#eE').value }, sucursal: $('#eS').value, vendedorId: $('#eV') ? $('#eV').value : undefined, envio: { tipo: vv2.envio.tipo, estado: vv2.envio.estado, direccion: $('#eD').value }, notas: $('#eNo').value }); m2.cerrar(); await cargar(); detalleVenta(folio, k); } catch (e) { toast(e.message); } }; };

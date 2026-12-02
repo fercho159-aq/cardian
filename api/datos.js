@@ -487,7 +487,7 @@ async function manejar(req, res) {
     }
     if (!esAdmin(u)) return error(res, 403, 'Solo el administrador cambia o quita modelos');
     const m = lista.find(x => x.id === b.id); if (!m) return error(res, 404, 'No existe ese modelo');
-    if (ac === 'editar') { if (b.nombre) m.nombre = String(b.nombre).trim().slice(0, 80); if (b.precio !== undefined) m.precio = Math.max(0, Math.round(+b.precio || 0)); }
+    if (ac === 'editar') { if (b.nombre) m.nombre = String(b.nombre).trim().slice(0, 80); if (b.precio !== undefined) { const pr = Math.round(+b.precio || 0); if (!(pr > 0)) return error(res, 400, 'Escribe el precio del modelo'); m.precio = pr; } }
     else if (ac === 'quitar') m.activo = false;
     else return error(res, 400, 'Acción desconocida');
     await store.set('modelos', lista);
