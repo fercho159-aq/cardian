@@ -33,6 +33,28 @@
   .hero-card .msi{font-size:12.5px;color:var(--ink-muted)}
   .hero-card .btn{margin-top:14px}
   @media (max-width:860px){.hero .wrap{grid-template-columns:1fr}.hero-card{justify-self:start}}
+  .hero-card .hc-foto{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;margin-bottom:14px}
+  /* Gama alta: Sala Vasili */
+  .premium{background:linear-gradient(135deg,#1c1310 0%,#3a1a20 100%);color:var(--ink-fg);overflow:hidden}
+  .premium .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:44px;align-items:center;padding-block:64px}
+  .premium .galeria{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .premium .galeria a{display:block;border-radius:10px;overflow:hidden;border:1px solid rgba(198,161,91,.35)}
+  .premium .galeria a:first-child{grid-column:1 / -1}
+  .premium .galeria img{display:block;width:100%;height:100%;object-fit:cover;aspect-ratio:4/3;transition:transform .5s}
+  .premium .galeria a:first-child img{aspect-ratio:16/10}
+  .premium .galeria a:hover img{transform:scale(1.04)}
+  .premium .sello{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--gold);color:var(--gold-bright);border-radius:999px;padding:6px 14px;font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+  .premium h2{font-size:clamp(32px,4.4vw,52px);margin-top:14px;line-height:1.05}
+  .premium h2 em{font-style:normal;color:var(--gold-bright)}
+  .premium p{color:var(--ink-muted);margin-top:14px;max-width:46ch}
+  .premium ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px}
+  .premium li{display:flex;gap:12px;align-items:flex-start;font-size:15px}
+  .premium li::before{content:"◆";color:var(--gold);font-size:9px;margin-top:7px}
+  .premium .precio{margin-top:24px;font-size:38px;font-weight:600}
+  .premium .precio small{font-size:14px;color:var(--ink-muted);font-weight:400;margin-left:8px}
+  .premium .nota{font-size:12.5px;color:var(--ink-muted);margin-top:4px}
+  .premium .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+  @media (max-width:860px){.premium .wrap{grid-template-columns:1fr;gap:28px;padding-block:44px}}
   .trust{background:var(--surface);border-bottom:1px solid var(--line)}
   .trust .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding-block:18px}
   .trust .wrap>div{display:flex;gap:12px;align-items:center;font-size:13.5px;line-height:1.35}
@@ -92,12 +114,13 @@
         <a class="btn light" href="/catalogo?c=comedores">Ver comedores</a>
       </div>
     </div>
-    <a class="hero-card" href="/producto?id=sala-modular-africa">
-      <span class="pill">Precio directo</span>
-      <h3>Sala modular África</h3>
-      <p>Modular con reposet y consola central con portavasos. En seis colores de tapiz.</p>
-      <div class="price num">$25,000<small>MXN</small></div>
-      <div class="msi num">Paga a meses con Mercado Pago</div>
+    <a class="hero-card" href="/producto?id=sala-vasili">
+      <img class="hc-foto" src="/img/sala-vasili.jpg" alt="Sala Vasili con 5 reclinables">
+      <span class="pill">Nueva · Gama alta</span>
+      <h3>Sala Vasili</h3>
+      <p>Nuestra sala más completa: 5 reclinables y consola con portavasos. En gris plata o chocolate.</p>
+      <div class="price num" id="hcPrecio">$36,000<small>MXN</small></div>
+      <div class="msi num">*Precio sin IVA · Paga a meses según tu tarjeta</div>
       <span class="btn light sm">Ver la sala</span>
     </a>
   </div>
@@ -111,6 +134,31 @@
     <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></svg><div><b>Garantía de 6 meses</b><span>Directa de la fábrica, en estructura y mecanismos</span></div></div>
   </div>
 </div>
+
+<section class="premium" id="gama-alta">
+  <div class="wrap">
+    <div class="galeria reveal">
+      <a href="/producto?id=sala-vasili"><img src="/img/sala-vasili.jpg" alt="Sala Vasili con los reclinables abiertos y la consola con portavasos" loading="lazy"></a>
+      <a href="/producto?id=sala-vasili"><img src="/img/sala-vasili-2.jpg" alt="Sala Vasili reclinada" loading="lazy"></a>
+      <a href="/producto?id=sala-vasili"><img src="/img/sala-vasili-4.jpg" alt="Consola de la Sala Vasili con portavasos de acero" loading="lazy"></a>
+      <a href="/producto?id=sala-vasili"><img src="/img/sala-vasili-5.jpg" alt="Detalle del brazo y la palanca de la Sala Vasili" loading="lazy"></a>
+    </div>
+    <div class="reveal" style="--d:120ms">
+      <span class="sello">★ Nueva · Gama alta</span>
+      <h2>Sala <em>Vasili</em></h2>
+      <p>Nuestra sala más completa, para los que quieren lo mejor en su casa. Hecha para descansar de verdad.</p>
+      <ul>
+        <li>5 asientos reclinables con palanca</li>
+        <li>Consola central abatible con portavasos de acero</li>
+        <li>Costuras decorativas y tapiz suave, en gris plata o chocolate</li>
+        <li>Envío gratis y armada en CDMX y Estado de México · Garantía de 6 meses</li>
+      </ul>
+      <div class="precio num" id="vasiliPrecio">$36,000<small>MXN</small></div>
+      <div class="nota">*Precio sin IVA · Paga a meses según tu tarjeta</div>
+      <div class="cta"><a class="btn gold" href="/producto?id=sala-vasili">Ver la sala y comprar</a><a class="btn light" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20me%20interesa%20la%20Sala%20Vasili" data-producto="Sala Vasili">Preguntar por WhatsApp</a></div>
+    </div>
+  </div>
+</section>
 
 <section class="mp-banda"><div class="wrap"><div class="caja">
   <img src="/img/mercado-pago.png" alt="Mercado Pago" width="630" height="180">
@@ -211,6 +259,10 @@
   $('#cats').innerHTML = D.categories.map((c, i) => `<a class="cat-card reveal" style="--d:${i*90}ms" href="/catalogo?c=${c.id}"><img src="/${c.img}" alt="${c.name}"><div class="t"><h3>${c.name}</h3><p>${c.desc}</p><div class="from">Desde ${fmt(minBy(c.id))}</div></div></a>`).join('');
   $('#inmediata').innerHTML = D.products.filter(p => p.cat === 'salas' && p.price).sort((a, b) => a.price - b.price).slice(0, 8).map(card).join('');
   $('#featured').innerHTML = D.products.filter(p => p.featured).slice(0, 8).map(card).join('');
+  // precio de la Sala Vasili tomado del catálogo (si el admin lo cambia u oculta la sala, el inicio lo respeta)
+  const vas = D.products.find(p => p.id === 'sala-vasili');
+  if (vas) { const pr = fmt(vas.price) + '<small>MXN</small>'; $('#vasiliPrecio').innerHTML = pr; $('#hcPrecio').innerHTML = pr; }
+  else { const g = document.getElementById('gama-alta'); if (g) g.remove(); }
   Cardian.reveal();
 })();
 </script>

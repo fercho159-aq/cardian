@@ -138,7 +138,7 @@
     const s = $('#sort').value, ord = { inmediata: 0, pedido: 1, medida: 2 };
     if (s === 'asc') list.sort((a, b) => a.price - b.price); else if (s === 'desc') list.sort((a, b) => b.price - a.price);
     else if (s === 'fast') list.sort((a, b) => ord[a.stock] - ord[b.stock]);
-    else list.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+    else list.sort((a, b) => (b.premium ? 2 : b.featured ? 1 : 0) - (a.premium ? 2 : a.featured ? 1 : 0)); // la de gama alta va primero
     $('#count').textContent = list.length + (list.length === 1 ? ' producto' : ' productos');
     let html;
     if (!list.length) html = `<div class="empty">No hay piezas con esa combinación. Quita un filtro o pídenos esa medida: la fabricamos.<br><br><a class="btn sm gold" href="${Cardian.wa('Hola, busco un mueble a medida')}" target="_blank" rel="noopener">Pedir una medida especial</a></div>`;

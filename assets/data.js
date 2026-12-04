@@ -38,6 +38,14 @@ window.CARDIAN = (function () {
   // price: precio de lista del juego completo. quote: true = se cotiza, sin precio publicado.
   const products = [
     // ===== SALAS =====
+    { id: 'sala-vasili', defaultColor: 'grisPlata', cat: 'salas', name: 'Sala Vasili', type: 'Gama alta · 5 reclinables', price: 36000, stock: 'pedido', dias: 15,
+      imgs: ['img/sala-vasili.jpg', 'img/sala-vasili-2.jpg', 'img/sala-vasili-3.jpg', 'img/sala-vasili-4.jpg', 'img/sala-vasili-5.jpg'], premium: true,
+      tapiz: ['grisPlata', 'chocolate'], optLabel: 'Color de tapiz', varImgs: false,
+      bultos: 3, factor: 1.0,
+      short: 'Nuestra sala de gama más alta: 5 reclinables y consola con portavasos.',
+      desc: 'La sala más completa de Cardian: cinco asientos reclinables con palanca, consola central abatible con portavasos de acero y costuras decorativas en respaldos y brazos. Tapiz suave al tacto, en gris plata o chocolate.',
+      specs: [['Reclinables', '5, con palanca'], ['Consola', 'Abatible con portavasos'], ['Colores', 'Gris plata y chocolate'], ['Línea', 'Gama alta']] },
+
     { id: 'sala-modular-africa', defaultColor: 'grisPlata', cat: 'salas', name: 'Sala modular África', type: 'Modular con reposet y consola central', price: 25000, stock: 'pedido', dias: 15,
       imgs: ['img/sala-africa.jpg'], featured: true,
       tapiz: TAPIZ_SALAS, optLabel: 'Color de tapiz', varImgs: false,
