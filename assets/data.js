@@ -39,7 +39,7 @@ window.CARDIAN = (function () {
   const products = [
     // ===== SALAS =====
     { id: 'sala-vasili', defaultColor: 'grisPlata', cat: 'salas', name: 'Sala Vasili', type: 'Gama alta · 5 reclinables', price: 36000, stock: 'pedido', dias: 15,
-      imgs: ['img/sala-vasili.jpg', 'img/sala-vasili-ambiente.jpg', 'img/sala-vasili-ambiente-2.jpg', 'img/sala-vasili-2.jpg', 'img/sala-vasili-3.jpg', 'img/sala-vasili-4.jpg', 'img/sala-vasili-5.jpg'], premium: true,
+      imgs: ['img/sala-vasili-amb.jpg', 'img/sala-vasili-ambiente.jpg', 'img/sala-vasili-amb-3.jpg', 'img/sala-vasili-amb-4.jpg', 'img/sala-vasili-amb-5.jpg', 'img/sala-vasili-ambiente-2.jpg'], premium: true,
       tapiz: ['grisPlata', 'chocolate'], optLabel: 'Color de tapiz', varImgs: false,
       bultos: 3, factor: 1.0,
       short: 'Nuestra sala de gama más alta: 5 reclinables y consola con portavasos.',
