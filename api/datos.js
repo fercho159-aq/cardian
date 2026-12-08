@@ -14,6 +14,13 @@ const rolDe = r => ROLES.includes(r) ? r : 'vendedor';
 const visiblesVentas = (lista, u) => esAdmin(u) ? lista : lista.filter(v => v.vendedorId === u.id);
 const visiblesLeads = (lista, u) => veTodo(u) ? lista : lista.filter(l => l.vendedorId === u.id);
 const hist = (obj, quien, que) => { (obj.historial = obj.historial || []).push({ cuando: ahora(), quien, que }); };
+// Recordatorio de un lead: cuándo volver a buscar al cliente. Uno por lead; acepta desde ahora hasta un año.
+const fechaMx = s => new Date(s).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const recordatorio = (cuando, texto, u) => {
+  const t = typeof cuando === 'string' ? new Date(cuando).getTime() : NaN;
+  if (!isFinite(t) || t < Date.now() - 10 * 60e3 || t > Date.now() + 366 * 864e5) return null;
+  return { cuando: new Date(t).toISOString(), texto: String(texto || '').trim().slice(0, 160), creado: ahora(), quien: u.nombre, quienId: u.id };
+};
 
 const COLECCIONES = ['ventas', 'leads', 'usuarios', 'sucursales', 'ajustes', 'modelos', 'tienda', 'cupones', 'respuestas'];
 const T = require('./_lib/tienda');
@@ -61,7 +68,8 @@ async function describir(col, b, out) {
     if (ac === 'repartir') return ['Cliente', 'Repartió ' + (out.asignados || 0) + ' clientes que no tenían vendedor', ''];
     if (ac === 'eliminar') return ['Cliente', 'Eliminó un cliente de la lista', b.id];
     if (ac === 'estado') return ['Cliente', 'Cliente ' + cli + ': ' + (ESTADO_LN[b.estado] || b.estado) + (b.nota ? ' · ' + String(b.nota).slice(0, 160) : ''), l.id];
-    if (ac === 'nota') return ['Cliente', 'Nota sobre ' + cli + ': ' + String(b.texto || '').slice(0, 200), l.id];
+    if (ac === 'nota') return ['Cliente', 'Comentario sobre ' + cli + ': ' + (String(b.texto || '').slice(0, 200) || '(sin texto)') + (b.recordar && l.recordatorio ? ' · recordatorio para ' + fechaMx(l.recordatorio.cuando) : ''), l.id];
+    if (ac === 'recordatorio') return ['Cliente', 'Cliente ' + cli + ': ' + (b.hecho ? 'recordatorio hecho' : b.quitar ? 'quitó el recordatorio' : 'recordatorio para ' + (l.recordatorio ? fechaMx(l.recordatorio.cuando) : '')), l.id];
     if (ac === 'seg') return ['Cliente', 'Cliente ' + cli + ': ' + (b.hecho !== false ? '✓ ' : 'quitó la palomita de ') + (M.PASO_N[b.paso] || b.paso), l.id];
     if (ac === 'asignar') return ['Cliente', 'Asignó el cliente ' + cli + ' a ' + nom(l.vendedorId), l.id];
     if (ac === 'editar') return ['Cliente', 'Editó los datos del cliente ' + cli, l.id];
@@ -261,8 +269,27 @@ async function manejar(req, res) {
       if (!M.ESTADOS_LEAD.includes(b.estado)) return error(res, 400, 'Estado inválido');
       L.estado = b.estado; hist(L, u.nombre, 'Estado: ' + b.estado + (b.nota ? ' · ' + String(b.nota).slice(0, 200) : ''));
       if (b.nota) L.notas.push({ cuando: ahora(), quien: u.nombre, texto: String(b.nota).slice(0, 300) });
+      if (['compro', 'no-compro'].includes(b.estado)) L.recordatorio = null;   // lead cerrado: ya no hay a quién recordar
     } else if (ac === 'nota') {
-      L.notas.push({ cuando: ahora(), quien: u.nombre, texto: String(b.texto || '').slice(0, 300) });
+      // Comentario del vendedor («le marqué y no contestó»), con recordatorio opcional para volver a buscar al cliente.
+      const texto = String(b.texto || '').trim().slice(0, 300);
+      if (!texto && !b.recordar) return error(res, 400, 'Escribe el comentario');
+      let rec = null;
+      if (b.recordar) { rec = recordatorio(b.recordar, texto, u); if (!rec) return error(res, 400, 'Elige un día y hora que todavía no pasen'); }
+      if (texto) L.notas.push({ cuando: ahora(), quien: u.nombre, texto });
+      // «No contestó»: cuenta como llamada hecha y el lead pasa a «Sin respuesta».
+      if (b.rapida === 'no-contesto') { M.marcarSeg(L, 'llamada', u.nombre, true); if (['nuevo', 'contactado'].includes(L.estado)) { L.estado = 'sin-respuesta'; hist(L, u.nombre, 'Estado: sin-respuesta · no contestó la llamada'); } }
+      if (rec) { L.recordatorio = rec; hist(L, u.nombre, '⏰ Recordatorio para ' + fechaMx(rec.cuando) + (rec.texto ? ' · ' + rec.texto : '')); }
+    } else if (ac === 'recordatorio') {
+      const r = L.recordatorio;
+      if (b.hecho || b.quitar) {
+        if (!r) return error(res, 404, 'Ese cliente ya no tiene recordatorio');
+        L.recordatorio = null; hist(L, u.nombre, (b.hecho ? '✓ Recordatorio hecho' : 'Quitó el recordatorio') + (r.texto ? ' · ' + r.texto : ''));
+      } else {
+        const rec = recordatorio(b.cuando, b.texto !== undefined ? b.texto : (r && r.texto), u);
+        if (!rec) return error(res, 400, 'Elige un día y hora que todavía no pasen');
+        L.recordatorio = rec; hist(L, u.nombre, '⏰ Recordatorio para ' + fechaMx(rec.cuando) + (rec.texto ? ' · ' + rec.texto : ''));
+      }
     } else if (ac === 'asignar') {
       if (!veTodo(u)) return error(res, 403, 'Solo el administrador reasigna');
       const v = usuarios.find(x => x.id === b.vendedorId); L.vendedorId = v ? v.id : null; hist(L, u.nombre, v ? 'Reasignado a ' + v.nombre : 'Sin vendedor');

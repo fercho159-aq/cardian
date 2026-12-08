@@ -19,6 +19,60 @@
   const segN = l => SEG.filter(([k]) => segDe(l)[k]).length;
   const leadCerrado = l => ['compro', 'no-compro'].includes(l.estado);
   const esInfo = t => /https?:\/\/|cardianmuebles\.com|\$\s?\d/i.test(String(t || ''));
+  // Comentarios y recordatorios del lead: el vendedor anota qué pasó («le marqué y no contestó») y cuándo volver a buscarlo.
+  // Cada comentario rápido: botón, texto que guarda, recordatorio que sugiere y si cuenta como llamada sin respuesta.
+  const COM_RAP = [
+    ['📞 No contestó', 'Le marqué y no contestó.', 'manana', 'no-contesto'],
+    ['📵 Buzón de voz', 'Le marqué y entró el buzón.', 'manana', 'no-contesto'],
+    ['🕐 Que le marque después', 'Pidió que le marque después.', '2h', ''],
+    ['💬 No ha respondido', 'Le escribí por WhatsApp y no ha respondido.', 'manana', ''],
+    ['💲 Cotización enviada', 'Le mandé la cotización.', '3d', ''],
+    ['🤔 Lo va a pensar', 'Lo va a pensar.', '3d', '']
+  ];
+  const REC_OP = [['', 'Sin recordatorio'], ['2h', 'En 2 horas'], ['tarde', 'Hoy a las 5:00 p. m.'], ['manana', 'Mañana a las 10:00 a. m.'], ['3d', 'En 3 días'], ['7d', 'En una semana'], ['otra', 'Elegir día y hora…']];
+  const recOpciones = () => REC_OP.filter(o => o[0] !== 'tarde' || Date.now() < new Date().setHours(16, 30, 0, 0));
+  // Fecha del recordatorio. Si cae en domingo se pasa al lunes (se atiende de lunes a sábado).
+  function recCuando(op, otra) {
+    const d = new Date();
+    if (op === '2h') return new Date(Date.now() + 2 * 3600e3);
+    if (op === 'tarde') { d.setHours(17, 0, 0, 0); return d; }
+    if (op === 'otra') { const x = new Date(otra); return isNaN(x) ? null : x; }
+    const dias = { manana: 1, '3d': 3, '7d': 7 }[op]; if (!dias) return null;
+    d.setDate(d.getDate() + dias); if (d.getDay() === 0) d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return d;
+  }
+  const paraCampo = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);   // valor de <input type="datetime-local">
+  const recDe = l => (l && l.recordatorio && !leadCerrado(l)) ? l.recordatorio : null;
+  const mismoDia = (a, b) => a.toDateString() === b.toDateString();
+  const recToca = r => new Date(r.cuando) <= new Date();                        // ya es hora o ya pasó
+  const recHoy = r => recToca(r) || mismoDia(new Date(r.cuando), new Date());    // vencido o para hoy
+  function recTxt(r) {
+    const d = new Date(r.cuando), hoy = new Date(), man = new Date(Date.now() + 864e5);
+    const hora = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+    if (recToca(r)) return 'Tocaba ' + (mismoDia(d, hoy) ? 'hoy a las ' + hora : hace(r.cuando));
+    if (mismoDia(d, hoy)) return 'Hoy ' + hora;
+    if (mismoDia(d, man)) return 'Mañana ' + hora;
+    return d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + hora;
+  }
+  const recHtml = l => { const r = recDe(l); return r ? `<span class="rec ${recToca(r) ? 'vencido' : recHoy(r) ? 'hoy' : ''}" title="Recordatorio que puso ${esc(r.quien || '')}">⏰ ${recTxt(r)}${r.texto ? ' · ' + esc(r.texto) : ''}</span>` : ''; };
+  const ultNota = l => l.notas && l.notas.length ? l.notas[l.notas.length - 1] : null;
+  // ¿Me toca a mí este recordatorio? El del lead que atiendo, el que puse yo o (admin) el de un lead sin vendedor.
+  const recMio = l => { const r = recDe(l); return !!r && !!S.yo && (l.vendedorId === S.yo.id || r.quienId === S.yo.id || (veTodo() && !l.vendedorId)); };
+  // Cuando un recordatorio ya toca, avisa una sola vez: en pantalla y, si se permitieron los avisos, con notificación.
+  function avisarRecordatorios() {
+    if (!S.yo) return;
+    let av = {}; try { av = JSON.parse(localStorage.getItem('cardian_rec_av') || '{}'); } catch (e) { av = {}; }
+    const tocan = S.leads.filter(l => recMio(l) && recToca(recDe(l)) && av[l.id] !== l.recordatorio.cuando);
+    if (!tocan.length) return;
+    const nuevo = {}; S.leads.forEach(l => { const r = recDe(l); if (r && (av[l.id] === r.cuando || tocan.includes(l))) nuevo[l.id] = r.cuando; });
+    try { localStorage.setItem('cardian_rec_av', JSON.stringify(nuevo)); } catch (e) { /* sin espacio */ }
+    const l = tocan[0], r = recDe(l), quien = l.nombre || l.tel || 'cliente';
+    const tit = tocan.length > 1 ? '⏰ ' + tocan.length + ' recordatorios para ahora' : '⏰ Recordatorio: ' + quien;
+    toast(tit + (tocan.length === 1 && r.texto ? ' · ' + r.texto : ''), 9000);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(tit, { body: tocan.length > 1 ? 'Ábrelos en Leads → Recordatorios' : (r.texto || 'Toca volver a buscar a este cliente') + (l.tel ? ' · ' + l.tel : ''), icon: '/img/logo.png', tag: 'cardian-rec-' + l.id });
+      n.onclick = () => { window.focus(); location.hash = '#/leads'; if (tocan.length === 1) setTimeout(() => detalleLead(l.id), 150); n.close(); };
+    }
+  }
   function segHtml(l, chico) {
     const s = segDe(l);
     return `<div class="segs${chico ? ' chico' : ''}" data-sl="${l.id}">${SEG.map(([k, ico, t]) => { const x = s[k]; return `<button type="button" class="seg${x ? ' on' : ''}" data-paso="${k}" data-lid="${l.id}" title="${x ? esc(t + ': lo marcó ' + (x.quien || '') + ' · ' + fecha(x.cuando) + (x.auto ? ' (solo, al mandarlo por el chat)' : '') + '. Toca para quitar la palomita.') : 'Marcar «' + t + '» como hecho'}"><span class="ck">${x ? '✓' : ''}</span>${ico}<span class="t"> ${t}</span></button>`; }).join('')}<span class="seg-n" title="Pasos hechos">${segN(l)}/4</span></div>`;
@@ -36,6 +90,15 @@
     if (ruta() === 'leads' && !$('#modal')) return vistaLeads();
     $$('.segs[data-sl="' + l.id + '"]').forEach(w => { w.outerHTML = segHtml(l, w.classList.contains('chico')); });
   }, true);
+  // Botones «Comentar» y «✓ Hecho» (recordatorio) de las listas y del chat.
+  document.addEventListener('click', async e => {
+    const c = e.target.closest && e.target.closest('[data-com],[data-rech]'); if (!c) return;
+    e.preventDefault(); e.stopPropagation();
+    if (c.dataset.com) return detalleLead(c.dataset.com, true);
+    c.disabled = true;
+    try { await api('/api/datos?c=leads', { accion: 'recordatorio', id: c.dataset.rech, hecho: true }); toast('✓ Recordatorio hecho'); await cargar(); render(); }
+    catch (x) { toast(x.message); c.disabled = false; }
+  }, true);
   // Lo que se manda desde el chat marca la palomita al momento (el servidor hace lo mismo al guardar).
   function segLocal(jid, pasos) {
     const c = (S.wa.chats || []).find(x => x.jid === jid); const l = c && c.lead && S.leads.find(x => x.id === c.lead.id); if (!l) return;
@@ -51,7 +114,7 @@
   let waTimers = { lista: null, msgs: null };
   function waStop() { clearInterval(waTimers.lista); clearInterval(waTimers.msgs); waTimers.lista = waTimers.msgs = null; }
   let toastTimer;
-  const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); };
+  const toast = (m, ms) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600); };
 
   async function api(url, body) {
     const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -182,7 +245,7 @@
   };
   function ruta() { return (location.hash.replace('#/', '') || 'hoy').split('?')[0]; }
   function shell(contenido, titulo, sub, acciones) {
-    const leadsNuevos = S.leads.filter(l => l.estado === 'nuevo').length;
+    const leadsNuevos = S.leads.filter(l => l.estado === 'nuevo').length + S.leads.filter(l => recMio(l) && recToca(recDe(l))).length;   // nuevos + recordatorios que ya tocan
     const pendientes = S.ventas.filter(sinPago).length;
     const waNoLeidos = (S.wa && S.wa.chats || []).reduce((s, c) => s + (veTodo() || (c.lead && c.lead.vendedorId === S.yo.id) ? (c.noLeidos || 0) : 0), 0);
     const menu = sup()
@@ -217,6 +280,8 @@
     const sitioPend = S.ventas.filter(v => sinPago(v) && Date.now() - new Date(v.creado) < 7 * 864e5);
     const sinVendedor = S.leads.filter(l => !l.vendedorId && !['compro', 'no-compro'].includes(l.estado));
     const tareas = [];
+    S.leads.filter(l => recDe(l) && recHoy(recDe(l))).sort((a, b) => new Date(a.recordatorio.cuando) - new Date(b.recordatorio.cuando)).slice(0, 8)
+      .forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div>${recHtml(l)} <b>${esc(l.nombre || l.tel || 'Sin nombre')}</b><div class="meta">${ultNota(l) ? `<span>Último comentario: «${esc(ultNota(l).texto)}»</span>` : ''}${l.producto ? `<span>Interés: ${esc(l.producto)}</span>` : ''}${admin() ? `<span>${esc(nombreU(l.vendedorId))}</span>` : ''}</div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}" onclick="event.stopPropagation()">WhatsApp</a><button type="button" class="btn sm" data-rech="${l.id}" title="Ya lo hice: quitar el recordatorio">✓ Hecho</button></div></li>`));
     nuevos.slice(0, 6).forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div><b>${esc(l.nombre || 'Sin nombre')}</b> pidió informes ${l.producto ? 'de ' + esc(l.producto) : ''} <span class="badge origen">${ORIGEN[l.origen]}</span><div class="meta"><span>${hace(l.creado)}</span>${admin() ? `<span>${esc(nombreU(l.vendedorId))}</span>` : ''}</div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}" onclick="event.stopPropagation()">WhatsApp</a></div></li>`));
     sitioPend.slice(0, 4).forEach(v => tareas.push(`<li class="lead" data-venta="${v.folio}"><div><b>Pedido ${v.folio}</b> sin pago · ${esc(v.cliente.nombre)} · ${fmt(v.total)}<div class="meta"><span>${hace(v.creado)}</span><span>${v.origen === 'sitio' ? 'Página web · eligió Mercado Pago' : (ORIGEN[v.origen] || v.origen)}</span></div></div><div class="acts">${v.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(v.cliente.tel, `Hola ${esc(v.cliente.nombre.split(' ')[0])}, soy de Cardian Muebles. Recibimos tu pedido ${v.folio} por ${fmt(v.total)}. ¿Te ayudo a completar el pago?`)}" onclick="event.stopPropagation()">WhatsApp</a>` : ''}</div></li>`));
     sinRespuesta.slice(0, 4).forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div><b>${esc(l.nombre || l.tel)}</b> no ha respondido · vuelve a intentar<div class="meta"><span>${hace(l.creado)}</span></div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, `Hola ${esc((l.nombre || '').split(' ')[0])}, te escribo de Cardian Muebles por si sigues interesado${l.producto ? ' en ' + esc(l.producto) : ''}. ¿Te paso el precio?`)}" onclick="event.stopPropagation()">WhatsApp</a></div></li>`));
@@ -232,12 +297,12 @@
       ${rapidaHtml()}
       ${!admin() && !S.yo.whatsapp && !compartido() ? `<div class="aviso" style="margin-top:16px">Tu cuenta no tiene WhatsApp registrado: los clientes del sitio llegan al número general. Pídele al administrador que lo agregue.</div>` : ''}
       <div class="two" style="margin-top:16px">
-        <div class="box"><h2>Qué hacer hoy</h2>${tareas.length ? `<ul class="lead-list" style="list-style:none;padding:0;margin:0">${tareas.join('')}</ul>` : '<div class="empty">Todo al día. No hay leads nuevos ni pedidos sin pago.</div>'}</div>
+        <div class="box"><h2>Qué hacer hoy</h2>${tareas.length ? `<ul class="lead-list" style="list-style:none;padding:0;margin:0">${tareas.join('')}</ul>` : '<div class="empty">Todo al día. No hay recordatorios, leads nuevos ni pedidos sin pago.</div>'}</div>
         <div class="box"><h2>Últimas ventas</h2>${S.ventas.some(conPago) ? `<table class="table"><tbody>${S.ventas.filter(conPago).slice(0, 8).map(v => `<tr class="row" data-venta="${v.folio}"><td><b>${v.folio}</b><small>${esc(v.cliente.nombre)}${admin() ? ' · ' + esc(nombreU(v.vendedorId)) : ''}</small></td><td>${badge(v.estado)} ${badge(v.etapa || 'recibido', ETAPA_V)}</td><td class="num">${fmt(v.total)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aún no hay ventas.</div>'}</div>
       </div>`, `Hola, ${esc(S.yo.nombre.split(' ')[0])}`, new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }),
       `${'Notification' in window && Notification.permission === 'default' ? '<button class="btn sm" id="avisos">🔔 Activar avisos</button>' : ''}<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button><button class="btn sm" id="nuevoLead">+ Nuevo lead</button>`);
     enlazarComunes();
-    const av = $('#avisos'); if (av) av.onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Listo: te avisaremos cuando te llegue un lead' : 'No se activaron los avisos'); render(); };
+    const av = $('#avisos'); if (av) av.onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Listo: te avisaremos cuando te llegue un lead o toque un recordatorio' : 'No se activaron los avisos'); render(); };
     const rp = $('#repartir'); if (rp) rp.onclick = async e => { e.preventDefault(); const r = await api('/api/datos?c=leads', { accion: 'repartir' }); toast(r.asignados + ' leads asignados'); await cargar(); render(); };
   }
   const saludoLead = l => `Hola ${esc((l.nombre || '').split(' ')[0])}, soy ${S.yo.nombre.split(' ')[0]} de Cardian Muebles. Vi que pediste informes${l.producto ? ' de ' + l.producto : ''}. ¿Te paso el precio directo y los colores disponibles?`;
@@ -1003,11 +1068,14 @@
     const f = S.filtros.l || (S.filtros.l = { q: '', estado: '', vendedor: '', origen: '', seg: '' });
     const base = l => (!f.vendedor || (f.vendedor === '__sin' ? !l.vendedorId : l.vendedorId === f.vendedor)) && (!f.origen || l.origen === f.origen);
     // Seguimiento: «falta tal paso» solo cuenta leads abiertos (los que ya compraron o no compraron no se persiguen).
-    const fSeg = (l, k) => !k || (k === 'completo' ? segN(l) === 4 : !leadCerrado(l) && !segDe(l)[k]);
+    const fSeg = (l, k) => !k || (k === 'rec' ? !!recDe(l) : k === 'completo' ? segN(l) === 4 : !leadCerrado(l) && !segDe(l)[k]);
     const abiertos = S.leads.filter(l => base(l) && !leadCerrado(l));
-    const segResumen = `<div class="seg-resumen"><span class="t">Seguimiento · ${abiertos.length} lead${abiertos.length === 1 ? '' : 's'} abierto${abiertos.length === 1 ? '' : 's'}</span>${SEG.map(([k, ico, t]) => `<button type="button" data-fs="${k}" class="${f.seg === k ? 'on' : ''}" title="Ver solo los leads a los que les falta este paso">${ico} Falta ${t.toLowerCase()} <b>${abiertos.filter(l => !segDe(l)[k]).length}</b></button>`).join('')}<button type="button" data-fs="completo" class="${f.seg === 'completo' ? 'on' : ''}" title="Ver los que ya tienen los 4 pasos">✓ Completos <b>${S.leads.filter(l => base(l) && segN(l) === 4).length}</b></button>${f.seg ? '<button type="button" data-fs="" class="x">Ver todos ×</button>' : ''}</div>`;
+    const conRec = S.leads.filter(l => base(l) && recDe(l)), recHoyN = conRec.filter(l => recHoy(recDe(l))).length;
+    const recBtn = `<button type="button" data-fs="rec" class="${f.seg === 'rec' ? 'on' : ''}${recHoyN ? ' alerta' : ''}" title="Ver los leads con recordatorio, del más próximo al más lejano">⏰ Recordatorios <b>${conRec.length}</b>${recHoyN ? ' · ' + recHoyN + ' para hoy' : ''}</button>`;
+    const segResumen = `<div class="seg-resumen"><span class="t">Seguimiento · ${abiertos.length} lead${abiertos.length === 1 ? '' : 's'} abierto${abiertos.length === 1 ? '' : 's'}</span>${recBtn}${SEG.map(([k, ico, t]) => `<button type="button" data-fs="${k}" class="${f.seg === k ? 'on' : ''}" title="Ver solo los leads a los que les falta este paso">${ico} Falta ${t.toLowerCase()} <b>${abiertos.filter(l => !segDe(l)[k]).length}</b></button>`).join('')}<button type="button" data-fs="completo" class="${f.seg === 'completo' ? 'on' : ''}" title="Ver los que ya tienen los 4 pasos">✓ Completos <b>${S.leads.filter(l => base(l) && segN(l) === 4).length}</b></button>${f.seg ? '<button type="button" data-fs="" class="x">Ver todos ×</button>' : ''}</div>`;
     const lista = S.leads.filter(l => base(l) && (!f.estado || l.estado === f.estado) && fSeg(l, f.seg)
       && (!f.q || (l.nombre + ' ' + l.tel + ' ' + l.producto + ' ' + l.mensaje).toLowerCase().includes(f.q.toLowerCase())));
+    if (f.seg === 'rec') lista.sort((a, b) => new Date(a.recordatorio.cuando) - new Date(b.recordatorio.cuando));
     const sinV = S.leads.filter(l => !l.vendedorId && !['compro', 'no-compro'].includes(l.estado)).length;
     shell(`
       ${rapidaHtml()}
@@ -1021,10 +1089,10 @@
       ${veTodo() && sinV ? `<div class="aviso">${sinV} lead${sinV > 1 ? 's' : ''} sin vendedor asignado. <a href="#" id="repartir">Repartir al azar entre los vendedores activos</a></div>` : ''}
       <div class="lead-list">${lista.length ? lista.map(l => `<div class="lead" data-lead="${l.id}">
         <div><b>${esc(l.nombre || 'Sin nombre')}</b> · ${l.tel} ${badge(l.estado, ESTADO_L)} <span class="badge origen">${ORIGEN[l.origen] || l.origen}</span>
-          <div class="meta">${l.producto ? `<span>Interés: ${esc(l.producto)}</span>` : ''}<span>${hace(l.creado)}</span>${veTodo() ? `<span>${l.vendedorId ? esc(nombreU(l.vendedorId)) : '<b style="color:var(--warn)">sin vendedor</b>'}</span>` : ''}${l.sucursal ? `<span>${esc(l.sucursal)}</span>` : ''}${l.notas.length ? `<span>${l.notas.length} nota${l.notas.length > 1 ? 's' : ''}</span>` : ''}${l.ventaFolio ? `<span>Venta ${l.ventaFolio}</span>` : ''}</div>
-          ${l.mensaje ? `<div class="note" style="margin-top:4px">«${esc(l.mensaje)}»</div>` : ''}${l.ultimoMensaje && l.ultimoMensaje.texto !== l.mensaje ? `<div class="note" style="margin-top:2px">Último mensaje ${hace(l.ultimoMensaje.cuando)}: «${esc(l.ultimoMensaje.texto)}»</div>` : ''}${segHtml(l)}</div>
-        <div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}">WhatsApp</a></div></div>`).join('') : '<div class="empty">No hay leads con esos filtros.</div>'}</div>`,
-      veTodo() ? 'Leads' : 'Mis leads', 'Contactos que piden informes: del sitio, de WhatsApp Business o de sucursal. Cada uno se asigna al azar a un vendedor. Marca las palomitas conforme le das seguimiento.',
+          <div class="meta">${l.producto ? `<span>Interés: ${esc(l.producto)}</span>` : ''}<span>${hace(l.creado)}</span>${veTodo() ? `<span>${l.vendedorId ? esc(nombreU(l.vendedorId)) : '<b style="color:var(--warn)">sin vendedor</b>'}</span>` : ''}${l.sucursal ? `<span>${esc(l.sucursal)}</span>` : ''}${l.notas.length > 1 ? `<span>${l.notas.length} comentarios</span>` : ''}${l.ventaFolio ? `<span>Venta ${l.ventaFolio}</span>` : ''}</div>
+          ${l.mensaje ? `<div class="note" style="margin-top:4px">«${esc(l.mensaje)}»</div>` : ''}${l.ultimoMensaje && l.ultimoMensaje.texto !== l.mensaje ? `<div class="note" style="margin-top:2px">Último mensaje ${hace(l.ultimoMensaje.cuando)}: «${esc(l.ultimoMensaje.texto)}»</div>` : ''}${ultNota(l) || recDe(l) ? `<div class="com-linea">${recHtml(l)}${ultNota(l) ? `<span class="com">💬 ${esc(ultNota(l).texto)} <small>· ${esc(ultNota(l).quien)} · ${hace(ultNota(l).cuando)}</small></span>` : ''}</div>` : ''}${segHtml(l)}</div>
+        <div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}">WhatsApp</a><button type="button" class="btn sm" data-com="${l.id}" title="Anotar qué pasó y poner un recordatorio">💬 Comentar</button>${recDe(l) && recHoy(recDe(l)) ? `<button type="button" class="btn sm" data-rech="${l.id}" title="Ya lo hice: quitar el recordatorio">✓ Hecho</button>` : ''}</div></div>`).join('') : '<div class="empty">No hay leads con esos filtros.</div>'}</div>`,
+      veTodo() ? 'Leads' : 'Mis leads', 'Contactos que piden informes: del sitio, de WhatsApp Business o de sucursal. Cada uno se asigna al azar a un vendedor. Marca las palomitas conforme le das seguimiento; con «Comentar» anotas qué pasó y pones un recordatorio.',
       `<button class="btn gold sm" id="nuevoLead">+ Nuevo lead</button>`);
     enlazarComunes();
     $('#fq').oninput = () => { f.q = $('#fq').value; vistaLeads(); const i = $('#fq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
@@ -1051,29 +1119,55 @@
       catch (e) { if (/ya está como lead/.test(e.message) && confirm(e.message + '\n¿Guardarlo de todos modos?')) { try { await api('/api/datos?c=leads', { accion: 'crear', nombre: $('#lN').value, tel: $('#lT').value, producto: $('#lP').value, origen: $('#lO').value, mensaje: $('#lM').value, forzar: true }); m.cerrar(); await cargar(); render(); } catch (x) { toast(x.message); } } else toast(e.message); }
     };
   }
-  function detalleLead(id) {
+  function detalleLead(id, enfocar) {
     const pintar = () => {
       const l = S.leads.find(x => x.id === id); if (!l) return cerrarModal();
+      const r = recDe(l);
       $('#dl').innerHTML = `
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${badge(l.estado, ESTADO_L)}<span class="badge origen">${ORIGEN[l.origen] || l.origen}</span><span class="note">${fecha(l.creado)} · ${l.vendedorId ? esc(nombreU(l.vendedorId)) : 'sin vendedor'}${l.sucursal ? ' · ' + esc(l.sucursal) : ''}</span></div>
         <div class="two">
           <div>
             <div class="box" style="padding:14px 16px"><b style="font-size:16px">${esc(l.nombre || 'Sin nombre')}</b><div class="note">WhatsApp ${l.tel}${l.producto ? ' · Interés: ' + esc(l.producto) : ''}</div>${l.mensaje ? `<div style="margin-top:6px;font-size:13.5px">«${esc(l.mensaje)}»</div>` : ''}
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${S.ajustes.waBandeja ? `<button class="btn wa sm" id="abrirChat">Abrir chat en el sistema</button>` : ''}${l.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(l.tel, saludoLead(l))}">WhatsApp externo</a><a class="btn sm" href="tel:${l.tel}">Llamar</a>` : ''}${l.estado !== 'compro' ? `<button class="btn gold sm" id="convertir">Registrar venta</button>` : `<button class="btn sm" id="verVenta">Ver venta ${l.ventaFolio}</button>`}</div></div>
+            ${r ? `<div class="rec-caja${recToca(r) ? ' vencido' : ''}"><div><b>⏰ ${recTxt(r)}</b>${r.texto ? `<span>${esc(r.texto)}</span>` : ''}<small>Recordatorio de ${esc(r.quien || '')} · ${fecha(r.cuando)}</small></div><div class="bts"><button type="button" class="btn gold sm" id="recHecho">✓ Hecho</button><button type="button" class="btn sm" id="recMas" title="Lo pasa al día siguiente a las 10:00">Posponer un día</button><button type="button" class="btn sm" id="recQuitar">Quitar</button></div></div>` : ''}
             <h2 style="font-size:14px;margin:14px 0 6px">Estado del lead</h2>
             <div class="sel-estado">${Object.entries(ESTADO_L).map(([k, t]) => `<button type="button" data-est="${k}" class="${l.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
             <h2 style="font-size:14px;margin:14px 0 6px">Seguimiento</h2>${segHtml(l)}<div class="note" style="margin-top:6px">Toca cada paso cuando lo hagas. Lo que mandas desde el chat del sistema se marca solo.</div>
-            <div class="field" style="margin-top:12px"><label>Nota</label><div style="display:flex;gap:8px"><input class="input" id="nota" placeholder="Qué pasó en la llamada, qué cotizaste…"><button class="btn sm" id="okNota">Guardar</button></div></div>
+            <h2 style="font-size:14px;margin:16px 0 6px">Comentario y recordatorio</h2>
+            <div class="com-rap">${COM_RAP.map((c, i) => `<button type="button" data-cr="${i}">${c[0]}</button>`).join('')}</div>
+            <input class="input" id="nota" maxlength="300" style="margin-top:8px" placeholder="Qué pasó: le marqué, qué cotizaste, qué te dijo…">
+            <div class="com-rec"><label for="recSel">⏰ ${r ? 'Cambiar recordatorio' : 'Recordarme'}</label><select class="input" id="recSel">${opts(recOpciones(), '')}</select><input class="input" type="datetime-local" id="recOtra" hidden><button type="button" class="btn primary sm" id="okNota">Guardar</button></div>
             ${veTodo() ? `<div class="field"><label>Vendedor</label><select class="input" id="asig">${opts(S.usuarios.filter(u => u.activo).map(u => [u.id, u.nombre]), l.vendedorId, 'Sin vendedor')}</select></div>` : ''}
             <button class="btn sm" id="editL">Editar datos</button>${admin() ? '<button class="btn sm" id="elimL" style="color:#b4322b;border-color:#e7b9b4;margin-left:6px">Eliminar lead (prueba)</button>' : ''}
           </div>
           <div>
-            <h2 style="font-size:14px;margin:0 0 6px">Notas</h2>${l.notas.length ? `<ul class="hist">${l.notas.slice().reverse().map(n => `<li><time>${fecha(n.cuando)}</time><span><b>${esc(n.quien)}</b> · ${esc(n.texto)}</span></li>`).join('')}</ul>` : '<div class="note">Sin notas.</div>'}
+            <h2 style="font-size:14px;margin:0 0 6px">Comentarios</h2>${l.notas.length ? `<ul class="hist">${l.notas.slice().reverse().map(n => `<li><time>${fecha(n.cuando)}</time><span><b>${esc(n.quien)}</b> · ${esc(n.texto)}</span></li>`).join('')}</ul>` : '<div class="note">Sin comentarios todavía.</div>'}
             <h2 style="font-size:14px;margin:14px 0 6px">Historial</h2><ul class="hist">${(l.historial || []).slice().reverse().map(h => `<li><time>${fecha(h.cuando)}</time><span>${esc(h.que)}</span></li>`).join('')}</ul>
           </div>
         </div>`;
       $$('[data-est]').forEach(b => b.onclick = async () => { try { await api('/api/datos?c=leads', { accion: 'estado', id, estado: b.dataset.est, nota: $('#nota').value }); await cargar(); pintar(); } catch (e) { toast(e.message); } });
-      $('#okNota').onclick = async () => { if (!$('#nota').value.trim()) return; try { await api('/api/datos?c=leads', { accion: 'nota', id, texto: $('#nota').value }); await cargar(); pintar(); } catch (e) { toast(e.message); } };
+      // Comentario rápido: llena el texto y sugiere cuándo volver a buscarlo; se puede cambiar antes de guardar.
+      const selR = $('#recSel'), otraR = $('#recOtra'); let rapida = null;
+      selR.onchange = () => { otraR.hidden = selR.value !== 'otra'; if (!otraR.hidden && !otraR.value) otraR.value = paraCampo(recCuando('manana')); };
+      $$('[data-cr]').forEach(b => b.onclick = () => {
+        const c = COM_RAP[+b.dataset.cr]; rapida = c; $('#nota').value = c[1];
+        if (!r) { selR.value = c[2]; selR.onchange(); }
+        $$('[data-cr]').forEach(x => x.classList.toggle('on', x === b)); $('#nota').focus();
+      });
+      $('#nota').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#okNota').click(); } };
+      $('#okNota').onclick = async () => {
+        const texto = $('#nota').value.trim(), op = selR.value;
+        if (!texto && !op) return toast('Escribe el comentario o elige un recordatorio');
+        let cuando = null;
+        if (op) { cuando = recCuando(op, otraR.value); if (!cuando || cuando < new Date()) return toast('Elige un día y hora que todavía no pasen'); }
+        const b = $('#okNota'); b.disabled = true;
+        try {
+          await api('/api/datos?c=leads', { accion: 'nota', id, texto, rapida: rapida && texto.startsWith(rapida[1].slice(0, 12)) ? rapida[3] : '', recordar: cuando ? cuando.toISOString() : undefined });
+          toast(cuando ? 'Guardado · recordatorio: ' + recTxt({ cuando }).toLowerCase() : 'Comentario guardado'); await cargar(); pintar();
+        } catch (e) { toast(e.message); b.disabled = false; }
+      };
+      const recAc = async (datos, aviso) => { try { await api('/api/datos?c=leads', Object.assign({ accion: 'recordatorio', id }, datos)); toast(aviso); await cargar(); pintar(); } catch (e) { toast(e.message); } };
+      const rh = $('#recHecho'); if (rh) { rh.onclick = () => recAc({ hecho: true }, '✓ Recordatorio hecho'); $('#recQuitar').onclick = () => recAc({ quitar: true }, 'Recordatorio quitado'); $('#recMas').onclick = () => { const d = new Date(Math.max(Date.now(), new Date(r.cuando))); d.setDate(d.getDate() + 1); if (d.getDay() === 0) d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); recAc({ cuando: d.toISOString() }, 'Recordatorio: ' + recTxt({ cuando: d }).toLowerCase()); }; }
       const as = $('#asig'); if (as) as.onchange = async () => { try { await api('/api/datos?c=leads', { accion: 'asignar', id, vendedorId: as.value }); toast('Reasignado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       const cv = $('#convertir'); if (cv) cv.onclick = () => formVenta(l);
       const vv = $('#verVenta'); if (vv) vv.onclick = () => detalleVenta(l.ventaFolio);
@@ -1084,6 +1178,7 @@
     };
     modal('Lead', '<div id="dl"></div>', '', { wide: true });
     pintar();
+    if (enfocar) setTimeout(() => { const n = $('#nota'); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); } }, 80);
   }
 
   // ───────── Vendedores y sucursales (admin) ─────────
@@ -1592,7 +1687,7 @@
           <div class="info"><b>${esc(active.nombre || active.tel10 || active.jid)}</b><small>${esc(active.tel10 || '')}${lead ? ' · ' + esc((S.usuarios.find(u => u.id === lead.vendedorId) || {}).nombre || 'sin vendedor') : ' · sin lead'}</small></div>
           <div class="acciones">${estadoSel}${asignarSel}${crearLeadBtn}${lead ? `<a class="btn sm" href="#/leads" data-ver-lead="${lead.id}" title="Abrir ficha del lead">Ficha</a>` : ''}</div>
         </div>
-        ${lead && S.leads.find(x => x.id === lead.id) ? `<div class="wa-seg"><span>Seguimiento</span>${segHtml(S.leads.find(x => x.id === lead.id), true)}</div>` : ''}
+        ${lead && S.leads.find(x => x.id === lead.id) ? `<div class="wa-seg"><span>Seguimiento</span>${segHtml(S.leads.find(x => x.id === lead.id), true)}<button type="button" class="com-b" data-com="${lead.id}" title="Anotar qué pasó y poner un recordatorio">💬 Comentar</button>${recHtml(S.leads.find(x => x.id === lead.id))}</div>` : ''}
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
@@ -1771,6 +1866,7 @@
         }
       }
       vistos = new Set(mios.map(l => l.id));
+      avisarRecordatorios();
     };
     if (S.yo) revisar();
     let vueltas = 0;
