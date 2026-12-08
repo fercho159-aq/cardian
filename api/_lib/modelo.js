@@ -127,4 +127,21 @@ function nuevoLead(datos, vendedor, quien) {
   };
 }
 
-module.exports = { D, cargarTienda, productosBase, calcular, folioNuevo, pagado, saldo, estadoPorPago, llaveTicket, nuevaVenta, elegirVendedor, nuevoLead, ESTADOS_VENTA, ESTADOS_LEAD, ETAPAS, ORIGENES, ORIGENES_ADMIN };
+// Seguimiento del lead (las palomitas de la lista de leads): mensaje inicial, información enviada, audio y llamada.
+// Las marca el vendedor; lo que se manda desde el chat del sistema se marca solo (texto → mensaje inicial,
+// archivo o liga → información, nota de voz → audio).
+const PASOS_SEG = ['inicial', 'info', 'audio', 'llamada'];
+const PASO_N = { inicial: 'Mensaje inicial', info: 'Información enviada', audio: 'Audio enviado', llamada: 'Llamada hecha' };
+function marcarSeg(L, paso, quien, hecho = true, auto = false) {
+  if (!L || !PASOS_SEG.includes(paso)) return false;
+  L.seg = L.seg || {};
+  if (!!L.seg[paso] === !!hecho) return false;
+  L.seg[paso] = hecho ? Object.assign({ cuando: ahora(), quien: String(quien || '').slice(0, 80) }, auto ? { auto: true } : {}) : null;
+  (L.historial = L.historial || []).push({ cuando: ahora(), quien: quien || 'Sistema', que: (hecho ? '✓ ' : 'Quitó la palomita de ') + PASO_N[paso] + (auto ? ' (se marcó solo al mandarlo por el chat)' : '') });
+  if (hecho && L.estado === 'nuevo') L.estado = 'contactado';
+  return true;
+}
+// ¿El texto que se mandó trae información (una liga o un precio)?
+const esInfo = t => /https?:\/\/|cardianmuebles\.com|\$\s?\d/i.test(String(t || ''));
+
+module.exports = { D, cargarTienda, productosBase, calcular, folioNuevo, pagado, saldo, estadoPorPago, llaveTicket, nuevaVenta, elegirVendedor, nuevoLead, PASOS_SEG, PASO_N, marcarSeg, esInfo, ESTADOS_VENTA, ESTADOS_LEAD, ETAPAS, ORIGENES, ORIGENES_ADMIN };

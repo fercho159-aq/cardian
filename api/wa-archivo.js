@@ -6,6 +6,7 @@
 const A = require('./_lib/auth');
 const store = require('./_lib/store');
 const wa = require('./_lib/wa');
+const M = require('./_lib/modelo');
 const { ok, error, cuerpo, query, seguro, ahora } = require('./_lib/http');
 
 const B = require('./_lib/bitacora');
@@ -37,6 +38,7 @@ async function huella(lead, u, nombre, jid, voz) {
       (L.historial = L.historial || []).push({ cuando: ahora(), quien: u.nombre, que: 'Mandó una nota de voz por WhatsApp (' + voz + ')' });
       L.ultimoMensaje = { cuando: ahora(), texto: '🎤 Nota de voz', from: 'me' };
       if (L.estado === 'nuevo') L.estado = 'contactado';
+      M.marcarSeg(L, 'inicial', u.nombre, true, true); M.marcarSeg(L, 'audio', u.nombre, true, true);
     });
     return;
   }
@@ -47,6 +49,7 @@ async function huella(lead, u, nombre, jid, voz) {
     (L.historial = L.historial || []).push({ cuando: ahora(), quien: u.nombre, que: 'Mandó archivo por WhatsApp: ' + String(nombre || 'archivo').slice(0, 120) });
     L.ultimoMensaje = { cuando: ahora(), texto: '📎 ' + String(nombre || 'archivo').slice(0, 200), from: 'me' };
     if (L.estado === 'nuevo') L.estado = 'contactado';
+    M.marcarSeg(L, 'inicial', u.nombre, true, true); M.marcarSeg(L, 'info', u.nombre, true, true);
   });
 }
 

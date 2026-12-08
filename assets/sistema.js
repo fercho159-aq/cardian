@@ -13,6 +13,35 @@
   const ETAPA_V = { recibido: 'Recibido', fabricando: 'En fabricación', listo: 'Listo para entrega', 'en-camino': 'En camino', entregado: 'Entregado' };
   const ESTADO_L = { nuevo: 'Nuevo', contactado: 'Contactado', 'sin-respuesta': 'Sin respuesta', cotizado: 'Cotizado', compro: 'Compró', 'no-compro': 'No compró' };
   const ORIGEN = { sitio: 'Página web', 'mercado-pago': 'Mercado Pago', 'mercado-libre': 'Mercado Libre', whatsapp: 'WhatsApp', sucursal: 'Tienda / local', telefono: 'Teléfono', otro: 'Otro' };
+  // Seguimiento de cada lead: las palomitas que el vendedor va marcando (lo que manda desde el chat se marca solo).
+  const SEG = [['inicial', '💬', 'Mensaje inicial'], ['info', '📄', 'Información'], ['audio', '🎤', 'Audio'], ['llamada', '📞', 'Llamada']];
+  const segDe = l => (l && l.seg) || {};
+  const segN = l => SEG.filter(([k]) => segDe(l)[k]).length;
+  const leadCerrado = l => ['compro', 'no-compro'].includes(l.estado);
+  const esInfo = t => /https?:\/\/|cardianmuebles\.com|\$\s?\d/i.test(String(t || ''));
+  function segHtml(l, chico) {
+    const s = segDe(l);
+    return `<div class="segs${chico ? ' chico' : ''}" data-sl="${l.id}">${SEG.map(([k, ico, t]) => { const x = s[k]; return `<button type="button" class="seg${x ? ' on' : ''}" data-paso="${k}" data-lid="${l.id}" title="${x ? esc(t + ': lo marcó ' + (x.quien || '') + ' · ' + fecha(x.cuando) + (x.auto ? ' (solo, al mandarlo por el chat)' : '') + '. Toca para quitar la palomita.') : 'Marcar «' + t + '» como hecho'}"><span class="ck">${x ? '✓' : ''}</span>${ico}<span class="t"> ${t}</span></button>`; }).join('')}<span class="seg-n" title="Pasos hechos">${segN(l)}/4</span></div>`;
+  }
+  // Un solo escucha para todas las palomitas (lista de leads, ficha del lead y chat de WhatsApp).
+  document.addEventListener('click', async e => {
+    const b = e.target.closest && e.target.closest('[data-paso]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const l = S.leads.find(x => x.id === b.dataset.lid); if (!l || b.disabled) return;
+    const k = b.dataset.paso, hecho = !segDe(l)[k], nom = SEG.find(x => x[0] === k)[2];
+    b.disabled = true; b.classList.toggle('on', hecho); b.querySelector('.ck').textContent = hecho ? '✓' : '';
+    try { const r = await api('/api/datos?c=leads', { accion: 'seg', id: l.id, paso: k, hecho }); Object.assign(l, r.lead); toast(hecho ? '✓ ' + nom : 'Quitaste la palomita de ' + nom); }
+    catch (x) { toast(x.message); }
+    // Sin ventana abierta, la lista se vuelve a pintar (cuentas y filtros al día); con ventana, solo las palomitas de ese lead.
+    if (ruta() === 'leads' && !$('#modal')) return vistaLeads();
+    $$('.segs[data-sl="' + l.id + '"]').forEach(w => { w.outerHTML = segHtml(l, w.classList.contains('chico')); });
+  }, true);
+  // Lo que se manda desde el chat marca la palomita al momento (el servidor hace lo mismo al guardar).
+  function segLocal(jid, pasos) {
+    const c = (S.wa.chats || []).find(x => x.jid === jid); const l = c && c.lead && S.leads.find(x => x.id === c.lead.id); if (!l) return;
+    l.seg = l.seg || {}; pasos.forEach(k => { if (!l.seg[k]) l.seg[k] = { cuando: new Date().toISOString(), quien: S.yo.nombre, auto: true }; });
+    if (l.estado === 'nuevo') l.estado = 'contactado';
+  }
   // Orígenes que solo registra el administrador (llegan solos o los asigna él, como las ventas de Mercado Libre).
   const ORIGEN_ADMIN = ['sitio', 'mercado-pago', 'mercado-libre'];
   const METODOS = ['efectivo', 'transferencia', 'tarjeta', 'mercado-pago', 'mercado-libre', 'deposito', 'otro'];
@@ -971,8 +1000,13 @@
 
   // ───────── Leads ─────────
   function vistaLeads() {
-    const f = S.filtros.l || (S.filtros.l = { q: '', estado: '', vendedor: '', origen: '' });
-    const lista = S.leads.filter(l => (!f.estado || l.estado === f.estado) && (!f.vendedor || (f.vendedor === '__sin' ? !l.vendedorId : l.vendedorId === f.vendedor)) && (!f.origen || l.origen === f.origen)
+    const f = S.filtros.l || (S.filtros.l = { q: '', estado: '', vendedor: '', origen: '', seg: '' });
+    const base = l => (!f.vendedor || (f.vendedor === '__sin' ? !l.vendedorId : l.vendedorId === f.vendedor)) && (!f.origen || l.origen === f.origen);
+    // Seguimiento: «falta tal paso» solo cuenta leads abiertos (los que ya compraron o no compraron no se persiguen).
+    const fSeg = (l, k) => !k || (k === 'completo' ? segN(l) === 4 : !leadCerrado(l) && !segDe(l)[k]);
+    const abiertos = S.leads.filter(l => base(l) && !leadCerrado(l));
+    const segResumen = `<div class="seg-resumen"><span class="t">Seguimiento · ${abiertos.length} lead${abiertos.length === 1 ? '' : 's'} abierto${abiertos.length === 1 ? '' : 's'}</span>${SEG.map(([k, ico, t]) => `<button type="button" data-fs="${k}" class="${f.seg === k ? 'on' : ''}" title="Ver solo los leads a los que les falta este paso">${ico} Falta ${t.toLowerCase()} <b>${abiertos.filter(l => !segDe(l)[k]).length}</b></button>`).join('')}<button type="button" data-fs="completo" class="${f.seg === 'completo' ? 'on' : ''}" title="Ver los que ya tienen los 4 pasos">✓ Completos <b>${S.leads.filter(l => base(l) && segN(l) === 4).length}</b></button>${f.seg ? '<button type="button" data-fs="" class="x">Ver todos ×</button>' : ''}</div>`;
+    const lista = S.leads.filter(l => base(l) && (!f.estado || l.estado === f.estado) && fSeg(l, f.seg)
       && (!f.q || (l.nombre + ' ' + l.tel + ' ' + l.producto + ' ' + l.mensaje).toLowerCase().includes(f.q.toLowerCase())));
     const sinV = S.leads.filter(l => !l.vendedorId && !['compro', 'no-compro'].includes(l.estado)).length;
     shell(`
@@ -980,22 +1014,24 @@
       <div class="filters">
         <input class="input buscar" id="fq" placeholder="Buscar nombre, teléfono, producto…" value="${esc(f.q)}">
         <div class="sel-estado">${[['', 'Todos'], ...Object.entries(ESTADO_L)].map(([k, t]) => `<button type="button" data-fe="${k}" class="${f.estado === k ? 'on' : ''}">${t}${k ? ` (${S.leads.filter(l => l.estado === k).length})` : ''}</button>`).join('')}</div>
-        ${veTodo() ? `<select class="input" id="fv">${opts([['__sin', 'Sin vendedor' + (sinV ? ' (' + sinV + ')' : '')]].concat(S.usuarios.filter(u => u.rol === 'vendedor').map(u => [u.id, u.nombre])), f.vendedor, 'Todos los vendedores')}</select>` : ''}
+        ${veTodo() ? `<select class="input" id="fv">${opts([['__sin', 'Sin vendedor' + (sinV ? ' (' + sinV + ')' : '')]].concat(S.usuarios.filter(u => u.rol === 'vendedor' && !u.eliminado).map(u => [u.id, u.nombre])), f.vendedor, 'Todos los vendedores')}</select>` : ''}
         <select class="input" id="fo">${opts(Object.entries(ORIGEN), f.origen, 'Todos los orígenes')}</select>
       </div>
+      ${segResumen}
       ${veTodo() && sinV ? `<div class="aviso">${sinV} lead${sinV > 1 ? 's' : ''} sin vendedor asignado. <a href="#" id="repartir">Repartir al azar entre los vendedores activos</a></div>` : ''}
       <div class="lead-list">${lista.length ? lista.map(l => `<div class="lead" data-lead="${l.id}">
         <div><b>${esc(l.nombre || 'Sin nombre')}</b> · ${l.tel} ${badge(l.estado, ESTADO_L)} <span class="badge origen">${ORIGEN[l.origen] || l.origen}</span>
           <div class="meta">${l.producto ? `<span>Interés: ${esc(l.producto)}</span>` : ''}<span>${hace(l.creado)}</span>${veTodo() ? `<span>${l.vendedorId ? esc(nombreU(l.vendedorId)) : '<b style="color:var(--warn)">sin vendedor</b>'}</span>` : ''}${l.sucursal ? `<span>${esc(l.sucursal)}</span>` : ''}${l.notas.length ? `<span>${l.notas.length} nota${l.notas.length > 1 ? 's' : ''}</span>` : ''}${l.ventaFolio ? `<span>Venta ${l.ventaFolio}</span>` : ''}</div>
-          ${l.mensaje ? `<div class="note" style="margin-top:4px">«${esc(l.mensaje)}»</div>` : ''}${l.ultimoMensaje && l.ultimoMensaje.texto !== l.mensaje ? `<div class="note" style="margin-top:2px">Último mensaje ${hace(l.ultimoMensaje.cuando)}: «${esc(l.ultimoMensaje.texto)}»</div>` : ''}</div>
+          ${l.mensaje ? `<div class="note" style="margin-top:4px">«${esc(l.mensaje)}»</div>` : ''}${l.ultimoMensaje && l.ultimoMensaje.texto !== l.mensaje ? `<div class="note" style="margin-top:2px">Último mensaje ${hace(l.ultimoMensaje.cuando)}: «${esc(l.ultimoMensaje.texto)}»</div>` : ''}${segHtml(l)}</div>
         <div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}">WhatsApp</a></div></div>`).join('') : '<div class="empty">No hay leads con esos filtros.</div>'}</div>`,
-      veTodo() ? 'Leads' : 'Mis leads', 'Contactos que piden informes: del sitio, de WhatsApp Business o de sucursal. Cada uno se asigna al azar a un vendedor.',
+      veTodo() ? 'Leads' : 'Mis leads', 'Contactos que piden informes: del sitio, de WhatsApp Business o de sucursal. Cada uno se asigna al azar a un vendedor. Marca las palomitas conforme le das seguimiento.',
       `<button class="btn gold sm" id="nuevoLead">+ Nuevo lead</button>`);
     enlazarComunes();
     $('#fq').oninput = () => { f.q = $('#fq').value; vistaLeads(); const i = $('#fq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
     $$('[data-fe]').forEach(b => b.onclick = () => { f.estado = b.dataset.fe; vistaLeads(); });
     const fv = $('#fv'); if (fv) fv.onchange = () => { f.vendedor = fv.value; vistaLeads(); };
     $('#fo').onchange = () => { f.origen = $('#fo').value; vistaLeads(); };
+    $$('[data-fs]').forEach(b => b.onclick = () => { f.seg = f.seg === b.dataset.fs ? '' : b.dataset.fs; vistaLeads(); });
     const rp = $('#repartir'); if (rp) rp.onclick = async e => { e.preventDefault(); const r = await api('/api/datos?c=leads', { accion: 'repartir' }); toast(r.asignados + ' leads asignados'); await cargar(); render(); };
   }
   function formLead() {
@@ -1026,6 +1062,7 @@
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${S.ajustes.waBandeja ? `<button class="btn wa sm" id="abrirChat">Abrir chat en el sistema</button>` : ''}${l.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(l.tel, saludoLead(l))}">WhatsApp externo</a><a class="btn sm" href="tel:${l.tel}">Llamar</a>` : ''}${l.estado !== 'compro' ? `<button class="btn gold sm" id="convertir">Registrar venta</button>` : `<button class="btn sm" id="verVenta">Ver venta ${l.ventaFolio}</button>`}</div></div>
             <h2 style="font-size:14px;margin:14px 0 6px">Estado del lead</h2>
             <div class="sel-estado">${Object.entries(ESTADO_L).map(([k, t]) => `<button type="button" data-est="${k}" class="${l.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+            <h2 style="font-size:14px;margin:14px 0 6px">Seguimiento</h2>${segHtml(l)}<div class="note" style="margin-top:6px">Toca cada paso cuando lo hagas. Lo que mandas desde el chat del sistema se marca solo.</div>
             <div class="field" style="margin-top:12px"><label>Nota</label><div style="display:flex;gap:8px"><input class="input" id="nota" placeholder="Qué pasó en la llamada, qué cotizaste…"><button class="btn sm" id="okNota">Guardar</button></div></div>
             ${veTodo() ? `<div class="field"><label>Vendedor</label><select class="input" id="asig">${opts(S.usuarios.filter(u => u.activo).map(u => [u.id, u.nombre]), l.vendedorId, 'Sin vendedor')}</select></div>` : ''}
             <button class="btn sm" id="editL">Editar datos</button>${admin() ? '<button class="btn sm" id="elimL" style="color:#b4322b;border-color:#e7b9b4;margin-left:6px">Eliminar lead (prueba)</button>' : ''}
@@ -1052,20 +1089,21 @@
   // ───────── Vendedores y sucursales (admin) ─────────
   const compartido = () => S.ajustes.numeroCompartido !== 'no';
   function vistaVendedores() {
-    const lista = S.usuarios.slice().sort((a, b) => (b.activo - a.activo) || (a.rol === 'admin') - (b.rol === 'admin') || a.nombre.localeCompare(b.nombre));
+    const lista = S.usuarios.filter(u => !u.eliminado).sort((a, b) => (b.activo - a.activo) || (a.rol === 'admin') - (b.rol === 'admin') || a.nombre.localeCompare(b.nombre));
     const hace7 = Date.now() - 7 * 864e5;
     const cuenta = u => ({ abiertos: S.leads.filter(l => l.vendedorId === u.id && !['compro', 'no-compro'].includes(l.estado)).length, semana: S.leads.filter(l => l.vendedorId === u.id && new Date(l.creado) >= hace7).length, ventas: S.ventas.filter(v => v.vendedorId === u.id && v.estado !== 'cancelado').reduce((s, v) => s + v.total, 0) });
     shell(`
       <div class="two">
         <div class="table-wrap"><table class="table"><thead><tr><th>Nombre</th><th>Usuario</th><th>Sucursal</th><th>Leads abiertos</th><th>Leads 7 días</th><th class="num">Ventas</th><th></th></tr></thead><tbody>
-          ${lista.map(u => { const c = cuenta(u); return `<tr><td><b>${esc(u.nombre)}</b><small>${ROL_N[u.rol] || 'Vendedor'}${!u.activo ? ' · <b style="color:#b4322b">desactivado</b>' : u.rol === 'vendedor' && u.recibeLeads === false ? ' · no recibe leads' : ''}${u.cambiarClave ? ' · debe cambiar contraseña' : ''}${!compartido() && u.whatsapp ? ' · WA ' + u.whatsapp : ''}</small></td><td>${esc(u.usuario)}</td><td>${esc(u.sucursal || '—')}</td><td>${c.abiertos}</td><td>${c.semana}</td><td class="num">${fmt(c.ventas)}</td><td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Editar</button> <button class="btn sm" data-clave="${u.id}">Contraseña</button></td></tr>`; }).join('')}
+          ${lista.map(u => { const c = cuenta(u); return `<tr><td><b>${esc(u.nombre)}</b><small>${ROL_N[u.rol] || 'Vendedor'}${!u.activo ? ' · <b style="color:#b4322b">desactivado</b>' : u.rol === 'vendedor' && u.recibeLeads === false ? ' · no recibe leads' : ''}${u.cambiarClave ? ' · debe cambiar contraseña' : ''}${!compartido() && u.whatsapp ? ' · WA ' + u.whatsapp : ''}</small></td><td>${esc(u.usuario)}</td><td>${esc(u.sucursal || '—')}</td><td>${c.abiertos}</td><td>${c.semana}</td><td class="num">${fmt(c.ventas)}</td><td style="white-space:nowrap"><button class="btn sm" data-edit="${u.id}">Editar</button> <button class="btn sm" data-clave="${u.id}">Usuario y contraseña</button>${u.id !== S.yo.id ? ` <button class="btn sm" data-elim-u="${u.id}" style="color:#b4322b;border-color:#e7b9b4">Eliminar</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div>
         <div class="box"><h2>Sucursales</h2><p class="note" style="margin:0 0 10px">Para filtrar ventas y leads por sucursal. Una por línea.</p><textarea class="input" id="sucs" style="min-height:110px">${esc(S.sucursales.join('\n'))}</textarea><button class="btn sm" id="okSucs" style="margin-top:8px">Guardar sucursales</button>
           <h2 style="margin-top:22px">Cómo se reparten los leads</h2><p class="note">Cada contacto nuevo (del sitio, del WhatsApp o capturado aquí) se asigna <b>al azar parejo solo entre los vendedores</b> activos que reciben leads (a los administradores no les llegan): le toca a uno de los que llevan menos en la semana. Si solo hay un vendedor, le llegan todos. Si el lead trae sucursal y hay vendedores de esa sucursal, se reparte entre ellos.${compartido() ? ' Todos contestan desde el mismo WhatsApp Business del negocio, firmando con su nombre.' : ''}</p></div>
-      </div>`, 'Usuarios', 'Agrega a tu equipo, asígnales contraseña y decide quién recibe leads. Cada quien ve solo sus leads y sus ventas.', `<button class="btn gold sm" id="nuevoU">+ Agregar usuario</button>`);
+      </div>`, 'Usuarios', 'Agrega a tu equipo, cámbiales usuario o contraseña, elimina cuentas y decide quién recibe leads. Cada quien ve solo sus leads y sus ventas.', `<button class="btn gold sm" id="nuevoU">+ Agregar usuario</button>`);
     $('#nuevoU').onclick = () => formUsuario();
     $$('[data-edit]').forEach(b => b.onclick = () => formUsuario(S.usuarios.find(u => u.id === b.dataset.edit)));
     $$('[data-clave]').forEach(b => b.onclick = () => formClave(S.usuarios.find(u => u.id === b.dataset.clave)));
+    $$('[data-elim-u]').forEach(b => b.onclick = () => eliminarUsuario(S.usuarios.find(u => u.id === b.dataset.elimU)));
     $('#okSucs').onclick = async () => { try { await api('/api/datos?c=sucursales', { lista: $('#sucs').value.split('\n') }); toast('Sucursales guardadas'); await cargar(); render(); } catch (e) { toast(e.message); } };
   }
   const datosAcceso = (nombre, usuario, clave, obligar) => `<div class="aviso ok">Pásale estos datos a ${esc(nombre)}:<br><br>Entrar en <span class="copy">${location.origin}/sistema</span><br>Usuario: <span class="copy">${esc(usuario)}</span> · Contraseña: <span class="copy">${esc(clave)}</span><br>${obligar ? 'Al entrar le pedirá crear su propia contraseña.' : 'Podrá seguir usando esta contraseña.'}</div>`;
@@ -1081,7 +1119,7 @@
         ${!u ? `<div class="field full"><label>Contraseña</label><input class="input" id="uC" placeholder="Escribe una (mínimo 8) o déjala vacía y se genera"><label class="chk" style="margin-top:8px"><input type="checkbox" id="uO" checked> Pedirle que la cambie la primera vez que entre</label></div>` : ''}
       </div>
       <div id="uTemp"></div>`,
-      `${u ? `<button class="btn sm" id="uClave">Asignar contraseña</button>` : ''}<button class="btn primary sm" id="okU">${u ? 'Guardar cambios' : 'Crear usuario'}</button>`);
+      `${u && u.id !== S.yo.id ? '<button class="btn sm" id="uElim" style="color:#b4322b;border-color:#e7b9b4;margin-right:auto">Eliminar usuario</button>' : ''}${u ? `<button class="btn sm" id="uClave">Usuario y contraseña</button>` : ''}<button class="btn primary sm" id="okU">${u ? 'Guardar cambios' : 'Crear usuario'}</button>`);
     $('#okU').onclick = async () => {
       try {
         const datos = { nombre: $('#uN').value, whatsapp: $('#uW').value, sucursal: $('#uS').value, rol: $('#uR').value, recibeLeads: $('#uL').checked, activo: $('#uA') ? $('#uA').checked : undefined };
@@ -1091,21 +1129,51 @@
       } catch (e) { toast(e.message); }
     };
     const uc = $('#uClave'); if (uc) uc.onclick = () => formClave(u);
+    const ue = $('#uElim'); if (ue) ue.onclick = () => eliminarUsuario(u);
   }
-  // El admin asigna o cambia la contraseña de cualquier usuario (la escribe él o se genera).
+  // El admin cambia el usuario para entrar y/o la contraseña de cualquier cuenta (la escribe él o se genera).
   function formClave(u) {
-    const m = modal('Contraseña de ' + esc(u.nombre), `
-      <p class="note" style="margin:0 0 12px">Usuario <b>${esc(u.usuario)}</b>. La contraseña anterior deja de servir en cuanto guardes.</p>
-      <div class="field"><label>Nueva contraseña</label><div style="display:flex;gap:8px"><input class="input" id="kC" placeholder="Mínimo 8 caracteres"><button type="button" class="btn sm" id="kGen">Generar</button></div></div>
-      <label class="chk"><input type="checkbox" id="kO" ${u.id === S.yo.id ? '' : 'checked'}> Pedirle que la cambie al entrar</label>
+    modal('Usuario y contraseña de ' + esc(u.nombre), `
+      <p class="note" style="margin:0 0 12px">Cambia lo que necesites: el usuario, la contraseña o los dos.</p>
+      <div class="field"><label>Usuario para entrar</label><input class="input" id="kU" value="${esc(u.usuario)}" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="ej. maria (sin espacios)"></div>
+      <div class="field"><label>Nueva contraseña</label><div style="display:flex;gap:8px"><input class="input" id="kC" autocomplete="off" placeholder="Mínimo 8 · vacía: se queda la que tiene"><button type="button" class="btn sm" id="kGen">Generar</button></div><span class="note">La contraseña anterior deja de servir en cuanto guardes una nueva.</span></div>
+      <label class="chk"><input type="checkbox" id="kO" ${u.id === S.yo.id ? '' : 'checked'}> Pedirle que cambie la contraseña al entrar</label>
       <div id="kRes" style="margin-top:12px"></div>`,
-      `<button class="btn primary sm" id="kOk">Guardar contraseña</button>`);
+      `<button class="btn primary sm" id="kOk">Guardar</button>`);
     $('#kGen').onclick = () => { $('#kC').value = 'Cardian' + Math.floor(1000 + Math.random() * 9000); };
     $('#kOk').onclick = async () => {
-      const clave = $('#kC').value.trim();
-      if (clave && clave.length < 8) return toast('Mínimo 8 caracteres');
-      try { const r = await api('/api/datos?c=usuarios', { accion: 'clave', id: u.id, clave: clave || undefined, obligar: $('#kO').checked }); $('#kRes').innerHTML = datosAcceso(u.nombre, u.usuario, r.claveTemp, r.obligar); $('#kOk').remove(); await cargar(); }
-      catch (e) { toast(e.message); }
+      const clave = $('#kC').value.trim(), usuario = $('#kU').value.trim().toLowerCase();
+      if (clave && clave.length < 8) return toast('La contraseña debe tener mínimo 8 caracteres');
+      if (!clave && usuario === u.usuario) return toast('No cambiaste nada');
+      try {
+        let usr = u.usuario;
+        if (usuario !== u.usuario) { const r = await api('/api/datos?c=usuarios', { accion: 'editar', id: u.id, usuario }); usr = r.usuario.usuario; }
+        if (clave) { const r = await api('/api/datos?c=usuarios', { accion: 'clave', id: u.id, clave, obligar: $('#kO').checked }); $('#kRes').innerHTML = datosAcceso(u.nombre, usr, r.claveTemp, r.obligar); }
+        else $('#kRes').innerHTML = `<div class="aviso ok">Listo. ${esc(u.nombre)} ahora entra con el usuario <span class="copy">${esc(usr)}</span>. Su contraseña sigue igual.</div>`;
+        $('#kOk').remove(); await cargar(); if (ruta() === 'vendedores') vistaVendedores();
+      } catch (e) { toast(e.message); }
+    };
+  }
+  // Eliminar una cuenta: ya no entra ni recibe leads. Sus ventas se quedan con su nombre y el usuario queda libre.
+  function eliminarUsuario(u) {
+    if (!u) return;
+    const abiertos = S.leads.filter(l => l.vendedorId === u.id && !['compro', 'no-compro'].includes(l.estado)).length;
+    const ventas = S.ventas.filter(v => v.vendedorId === u.id).length;
+    const m = modal('Eliminar a ' + esc(u.nombre), `
+      <div class="aviso">Se elimina la cuenta <b>${esc(u.usuario)}</b>: ya no podrá entrar al sistema y deja de recibir leads.</div>
+      <ul class="note" style="margin:12px 0 0;padding-left:18px;line-height:1.7">
+        <li>${ventas ? 'Sus ' + ventas + ' venta' + (ventas > 1 ? 's se quedan' : ' se queda') : 'Lo que haya vendido se queda'} en el sistema con su nombre.</li>
+        <li>El usuario «${esc(u.usuario)}» queda libre para volver a usarse.</li>
+        <li>${abiertos ? 'Tiene <b>' + abiertos + '</b> lead' + (abiertos > 1 ? 's abiertos' : ' abierto') + '.' : 'No tiene leads abiertos.'}</li>
+      </ul>
+      ${abiertos ? '<label class="chk" style="margin-top:12px"><input type="checkbox" id="eRep" checked> Repartir sus leads abiertos entre los demás vendedores (si no, quedan sin vendedor)</label>' : ''}
+      <p class="note" style="margin-top:12px">Si solo quieres que no entre por un tiempo, mejor usa «Editar» y quita «Cuenta activa».</p>`,
+      `<button class="btn sm" id="eNo">Cancelar</button><button class="btn sm" id="eSi" style="background:#b4322b;border-color:#b4322b;color:#fff">Sí, eliminar</button>`);
+    $('#eNo').onclick = () => m.cerrar();
+    $('#eSi').onclick = async () => {
+      $('#eSi').disabled = true;
+      try { const r = await api('/api/datos?c=usuarios', { accion: 'eliminar', id: u.id, repartir: $('#eRep') ? $('#eRep').checked : true }); m.cerrar(); toast(u.nombre + ' eliminado' + (r.movidos ? ' · ' + r.movidos + ' leads pasaron a otros vendedores' : '')); await cargar(); render(); }
+      catch (e) { toast(e.message); const b = $('#eSi'); if (b) b.disabled = false; }
     };
   }
 
@@ -1181,6 +1249,7 @@
   async function waEnviar(jid, texto) {
     try {
       const r = await api('/api/wa-send', { jid, texto, nombre: ((S.wa.chats || []).find(c => c.jid === jid) || {}).nombre || '' });
+      segLocal(jid, esInfo(texto) ? ['inicial', 'info'] : ['inicial']);
       await Promise.all([waCargarMensajes(jid), waCargarChats()]);
       return r;
     } catch (e) { toast(e.message); throw e; }
@@ -1201,6 +1270,7 @@
       const r = await fetch(g.url, { method: 'POST', body: fd });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('WhatsApp no aceptó el archivo: ' + (j.error || 'error ' + r.status)); }
       api('/api/wa-archivo?accion=registro', { jid, nombre: file.name, voz: opc.voz }).catch(() => {});
+      segLocal(jid, ['inicial', opc.voz ? 'audio' : 'info']);
       return;
     }
     if (file.size > 4 * 1048576) throw new Error('El archivo pesa más de 4 MB. Mándalo más ligero o desde el WhatsApp del negocio.');
@@ -1209,6 +1279,7 @@
     const r = await fetch('/api/wa-archivo?' + qs, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'No se pudo enviar el archivo');
+    segLocal(jid, ['inicial', opc.voz ? 'audio' : 'info']);
   }
   // ───────── Notas de voz (grabar como en WhatsApp) ─────────
   // Micrófono → pide permiso → graba; se puede pausar para oírla, seguir, borrarla o enviarla. Mientras hay una
@@ -1473,6 +1544,7 @@
       if (lead) tags.push(`<span class="tag lead">lead</span>`); else tags.push(`<span class="tag sin">sin lead</span>`);
       if (lead && lead.estado) tags.push(`<span class="tag">${esc(ESTADO_L[lead.estado] || lead.estado)}</span>`);
       if (lead && lead.vendedorId) tags.push(`<span class="tag vend">${esc(nombreU(lead.vendedorId).split(' ')[0])}</span>`);
+      const Ls = lead && S.leads.find(x => x.id === lead.id); if (Ls) tags.push(`<span class="tag" title="Pasos de seguimiento hechos">✓ ${segN(Ls)}/4</span>`);
       return `<div class="wa-item ${activeJid === c.jid ? 'on' : ''}" data-jid="${esc(c.jid)}">
         <div class="av">${waIniciales(c.nombre)}</div>
         <div class="mid">
@@ -1520,6 +1592,7 @@
           <div class="info"><b>${esc(active.nombre || active.tel10 || active.jid)}</b><small>${esc(active.tel10 || '')}${lead ? ' · ' + esc((S.usuarios.find(u => u.id === lead.vendedorId) || {}).nombre || 'sin vendedor') : ' · sin lead'}</small></div>
           <div class="acciones">${estadoSel}${asignarSel}${crearLeadBtn}${lead ? `<a class="btn sm" href="#/leads" data-ver-lead="${lead.id}" title="Abrir ficha del lead">Ficha</a>` : ''}</div>
         </div>
+        ${lead && S.leads.find(x => x.id === lead.id) ? `<div class="wa-seg"><span>Seguimiento</span>${segHtml(S.leads.find(x => x.id === lead.id), true)}</div>` : ''}
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
@@ -1540,7 +1613,7 @@
         <div class="wa-filtros">
           <button data-fe="" class="${!S.wa.fEstado ? 'on' : ''}">Todos</button>
           ${Object.entries(ESTADO_L).map(([k, t]) => `<button data-fe="${k}" class="${S.wa.fEstado === k ? 'on' : ''}">${t}</button>`).join('')}
-          ${veTodo() ? `<select class="input" id="waFv" style="height:28px;padding:0 8px;font-size:11.5px;border-radius:999px"><option value="">Todos los vendedores</option><option value="__sin" ${S.wa.fVend === '__sin' ? 'selected' : ''}>Sin vendedor</option>${S.usuarios.filter(u => u.rol === 'vendedor').map(u => `<option value="${u.id}" ${S.wa.fVend === u.id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select>` : ''}
+          ${veTodo() ? `<select class="input" id="waFv" style="height:28px;padding:0 8px;font-size:11.5px;border-radius:999px"><option value="">Todos los vendedores</option><option value="__sin" ${S.wa.fVend === '__sin' ? 'selected' : ''}>Sin vendedor</option>${S.usuarios.filter(u => u.rol === 'vendedor' && !u.eliminado).map(u => `<option value="${u.id}" ${S.wa.fVend === u.id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select>` : ''}
           <button data-sinleads class="${S.wa.sinLeads ? 'on' : ''}">Sin lead</button>
           ${nViejos ? `<button data-viejos class="${S.wa.verViejos ? 'on' : ''}" title="Chats sin mensajes en los últimos 30 días">${S.wa.verViejos ? 'Ocultar anteriores' : 'Ver anteriores (' + nViejos + ')'}</button>` : ''}
         </div>

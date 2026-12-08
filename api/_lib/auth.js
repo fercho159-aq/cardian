@@ -52,7 +52,7 @@ async function usuarioActual(req) {
   const uid = leerToken(cookies(req)[COOKIE]);
   if (!uid) return null;
   const u = (await usuarios()).find(x => x.id === uid);
-  return u && u.activo ? u : null;
+  return u && u.activo && !u.eliminado ? u : null;
 }
 // Exige sesión; con rol 'admin' exige administrador. Devuelve el usuario o manda el error.
 async function exigir(req, res, rol) {

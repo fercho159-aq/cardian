@@ -21,7 +21,19 @@ const B = require('./_lib/bitacora');
 const CU = require('./_lib/cupones');
 const RR = require('./_lib/respuestas');
 // La primera vez que alguien abre el sistema se cargan las respuestas rápidas que vienen listas.
-async function respuestas() { let l = await store.get('respuestas', null); if (!Array.isArray(l)) { l = RR.iniciales(); await store.set('respuestas', l); } return l; }
+async function respuestas() {
+  let l = await store.get('respuestas', null);
+  if (!Array.isArray(l)) { l = RR.iniciales(); await store.set('respuestas', l); }
+  // Respuestas que se agregaron después (la de ubicación): entran una sola vez; si el admin la borra, no regresa.
+  const hechas = await store.get('respuestasAgregadas', []);
+  const faltan = RR.AGREGADAS.filter(r => !hechas.includes(r.id));
+  if (faltan.length) {
+    await store.set('respuestasAgregadas', hechas.concat(faltan.map(r => r.id)));
+    await store.actualizar('respuestas', x => { faltan.forEach(r => { if (!x.some(y => y.id === r.id || (r.atajo && y.alcance === 'equipo' && y.atajo === r.atajo))) x.push(RR.completar(r)); }); });
+    l = await store.get('respuestas', l);
+  }
+  return l;
+}
 
 // ───── Bitácora: cada cambio hecho por /api/datos queda anotado (quién, qué, cuándo) ─────
 // Se engancha en res.end para registrar ANTES de contestar (en Vercel lo que corre después de contestar puede no terminar).
@@ -50,6 +62,7 @@ async function describir(col, b, out) {
     if (ac === 'eliminar') return ['Cliente', 'Eliminó un cliente de la lista', b.id];
     if (ac === 'estado') return ['Cliente', 'Cliente ' + cli + ': ' + (ESTADO_LN[b.estado] || b.estado) + (b.nota ? ' · ' + String(b.nota).slice(0, 160) : ''), l.id];
     if (ac === 'nota') return ['Cliente', 'Nota sobre ' + cli + ': ' + String(b.texto || '').slice(0, 200), l.id];
+    if (ac === 'seg') return ['Cliente', 'Cliente ' + cli + ': ' + (b.hecho !== false ? '✓ ' : 'quitó la palomita de ') + (M.PASO_N[b.paso] || b.paso), l.id];
     if (ac === 'asignar') return ['Cliente', 'Asignó el cliente ' + cli + ' a ' + nom(l.vendedorId), l.id];
     if (ac === 'editar') return ['Cliente', 'Editó los datos del cliente ' + cli, l.id];
   }
@@ -58,6 +71,7 @@ async function describir(col, b, out) {
     if (ac === 'crear') return ['Usuario', 'Creó el usuario ' + x.usuario + ' (' + x.nombre + ') · ' + (ROL_NOM[x.rol] || x.rol), x.id];
     if (ac === 'editar') return ['Usuario', 'Editó el usuario ' + x.usuario + ' · ' + (ROL_NOM[x.rol] || x.rol) + (x.activo === false ? ' · cuenta desactivada' : ''), x.id];
     if (ac === 'clave') return ['Usuario', 'Cambió la contraseña del usuario ' + x.usuario, x.id];
+    if (ac === 'eliminar') return ['Usuario', 'Eliminó el usuario ' + (x.usuarioAnterior || x.usuario) + ' (' + x.nombre + ')' + (out.movidos ? ' · ' + out.movidos + ' clientes pasaron a otros vendedores' : ''), x.id];
   }
   if (col === 'modelos') {
     const m = out.modelo || {};
@@ -252,6 +266,9 @@ async function manejar(req, res) {
     } else if (ac === 'asignar') {
       if (!veTodo(u)) return error(res, 403, 'Solo el administrador reasigna');
       const v = usuarios.find(x => x.id === b.vendedorId); L.vendedorId = v ? v.id : null; hist(L, u.nombre, v ? 'Reasignado a ' + v.nombre : 'Sin vendedor');
+    } else if (ac === 'seg') {
+      if (!M.PASOS_SEG.includes(b.paso)) return error(res, 400, 'Paso de seguimiento inválido');
+      M.marcarSeg(L, b.paso, u.nombre, b.hecho !== false);
     } else if (ac === 'editar') {
       if (b.nombre !== undefined) L.nombre = String(b.nombre).slice(0, 80);
       if (b.tel !== undefined && tel10(b.tel)) L.tel = tel10(b.tel);
@@ -279,6 +296,20 @@ async function manejar(req, res) {
       return ok(res, { usuario: A.publico(nuevo), claveTemp });
     }
     const x = lista.find(y => y.id === b.id); if (!x) return error(res, 404, 'No existe ese usuario');
+    if (x.eliminado) return error(res, 410, 'Ese usuario ya fue eliminado');
+    if (ac === 'eliminar') {
+      // No se borra el registro (sus ventas y el historial siguen mostrando su nombre): se desactiva, se libera el
+      // usuario para poder volver a usarlo y sus leads abiertos se reparten entre los demás o quedan sin vendedor.
+      if (x.id === u.id) return error(res, 400, 'No puedes eliminar tu propia cuenta');
+      if (x.rol === 'admin' && !lista.some(y => y.id !== x.id && y.rol === 'admin' && y.activo && !y.eliminado)) return error(res, 400, 'Debe quedar al menos un administrador activo');
+      const anterior = x.usuario;
+      x.eliminado = ahora(); x.activo = false; x.recibeLeads = false; x.usuarioAnterior = anterior; x.usuario = (anterior + '~' + x.id).slice(0, 60);
+      await store.set('usuarios', lista);
+      let movidos = 0;
+      await store.actualizar('leads', l => { l.forEach(L => { if (L.vendedorId !== x.id || ['compro', 'no-compro'].includes(L.estado)) return; const v = b.repartir !== false ? M.elegirVendedor(lista, L.sucursal, l) : null; L.vendedorId = v ? v.id : null; hist(L, u.nombre, 'Se eliminó la cuenta de ' + x.nombre + (v ? ' · pasa a ' + v.nombre : ' · queda sin vendedor')); movidos++; }); });
+      await store.actualizar('eliminados', l => [{ cuando: ahora(), quien: u.nombre, tipo: 'Usuario', ref: anterior, detalle: x.nombre }, ...l].slice(0, 100));
+      return ok(res, { ok: true, movidos, usuario: A.publico(x) });
+    }
     if (ac === 'editar') {
       if (b.usuario !== undefined) {
         const nuevoU = String(b.usuario || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');

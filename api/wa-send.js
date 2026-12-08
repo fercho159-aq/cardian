@@ -42,6 +42,8 @@ module.exports = seguro(async (req, res) => {
       L.historial.push({ cuando: ahora(), quien: u.nombre, que: 'Escribió por WhatsApp: ' + texto.slice(0, 160) });
       L.ultimoMensaje = { cuando: ahora(), texto: texto.slice(0, 400), from: 'me' };
       if (L.estado === 'nuevo') L.estado = 'contactado';
+      M.marcarSeg(L, 'inicial', u.nombre, true, true);
+      if (M.esInfo(texto)) M.marcarSeg(L, 'info', u.nombre, true, true);
     });
   }
 

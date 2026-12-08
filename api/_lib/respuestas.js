@@ -21,6 +21,13 @@ const INICIALES = [
   { atajo: 'seguimiento', titulo: 'Seguimiento (no contestó)', texto: '¡Hola {nombre}! 😊 Te escribo para saber si pudiste ver la información. ¿Te paso el precio con envío o tienes alguna duda? Aquí estoy para ayudarte.' },
 ];
 
+// Las que se agregaron después: entran una sola vez a la lista del equipo (si el administrador la borra, no regresa).
+// Ubicación: Julio autorizó compartir la ficha de Google Maps (8 dic 2026); el texto no menciona la ciudad.
+const AGREGADAS = [
+  { id: 'r-ubicacion', atajo: 'ubicacion', titulo: 'Ubicación (Google Maps)', texto: '📍 Esta es nuestra ubicación en Google Maps:\nhttps://maps.app.goo.gl/N1pVyLNpse7udbEt5\n\nSi vas a recoger tu mueble en bodega, avísame antes por aquí para agendar el día y la hora, y tenerlo listo. 😊' },
+];
+const completar = r => ({ alcance: 'equipo', dueno: null, creadoPor: 'Sistema', creado: new Date().toISOString(), adjunto: null, ...r });
+
 function iniciales() {
   const t = new Date().toISOString();
   return INICIALES.map((r, i) => ({ id: 'r-' + (i + 1), alcance: 'equipo', dueno: null, creadoPor: 'Sistema', creado: t, adjunto: null, ...r }));
@@ -45,4 +52,4 @@ function normalizar(b) {
   return { titulo, texto, atajo, adjunto };
 }
 
-module.exports = { iniciales, visible, puedeCambiar, veEquipo, normalizar, CAT_SALAS, CAT_COMEDORES, WA };
+module.exports = { iniciales, AGREGADAS, completar, visible, puedeCambiar, veEquipo, normalizar, CAT_SALAS, CAT_COMEDORES, WA };

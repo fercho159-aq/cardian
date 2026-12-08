@@ -24,7 +24,7 @@ module.exports = seguro(async (req, res) => {
     const kUsr = 'login:' + usr + ':' + dir, kIp = 'loginip:' + dir;
     if ((await store.verConteo(kUsr)) >= 5 || (await store.verConteo(kIp)) >= 20) { await anotar(usr, dir, false, 'bloqueado'); return error(res, 429, 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.'); }
     const lista = await A.usuarios();
-    const u = lista.find(x => x.usuario.toLowerCase() === usr);
+    const u = lista.find(x => !x.eliminado && x.usuario.toLowerCase() === usr);
     // Recuperación de emergencia: si en Vercel existe CARDIAN_RESET_ADMIN (8+ caracteres), un usuario
     // con rol administrador puede entrar con ese valor; se guarda como su contraseña y el sistema le pide
     // cambiarla. Después hay que borrar la variable en Vercel.
