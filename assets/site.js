@@ -182,8 +182,14 @@
     leadModal(producto, texto);
   });
   document.addEventListener('DOMContentLoaded', mount);
+  // Microsoft Clarity (mapas de calor y grabaciones de visitas). Pega aquí el ID del proyecto de clarity.microsoft.com
+  // (Configuración → Información general → «ID del proyecto»). Vacío = apagado. Solo corre en el dominio real, no en pruebas locales.
+  const CLARITY_ID = '';
+  if (CLARITY_ID && /(^|\.)cardianmuebles\.com$/.test(location.hostname)) {
+    (function (c, l, a, r, i, t, y) { c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments); }; t = l.createElement(r); t.async = 1; t.src = 'https://www.clarity.ms/tag/' + i; y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y); })(window, document, 'clarity', 'script', CLARITY_ID);
+  }
   // Chat de ayuda (asistente virtual): se carga aparte, cuando la página ya está lista, para no frenarla.
-  if (!/^\/(ticket|sala-3d)/.test(location.pathname)) window.addEventListener('load', () => setTimeout(() => { const s = document.createElement('script'); s.src = '/assets/chat.js?v=2026120801'; s.defer = true; document.body.appendChild(s); }, 400));
+  if (!/^\/(ticket|sala-3d)/.test(location.pathname)) window.addEventListener('load', () => setTimeout(() => { const s = document.createElement('script'); s.src = '/assets/chat.js?v=2026120803'; s.defer = true; document.body.appendChild(s); }, 400));
 
   // Cupón que llega por liga (?cupon=CODIGO): se guarda para aplicarlo solo en el checkout.
   const CUPK = 'cardian_cupon';

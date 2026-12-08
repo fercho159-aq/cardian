@@ -105,7 +105,15 @@
   const css = `
   .cc-btn{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(86px + env(safe-area-inset-bottom,0px));height:48px;padding:0 16px 0 13px;border-radius:999px;border:0;background:var(--ink,#1a1611);color:var(--ink-fg,#f4efe6);display:flex;align-items:center;gap:8px;font:600 13px/1 inherit;font-family:inherit;cursor:pointer;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.22)}
   .cc-btn svg{width:22px;height:22px;flex:none}.cc-btn:hover{transform:translateY(-1px)}
+  .cc-mano{display:inline-block;font-size:21px;line-height:1;transform-origin:70% 80%;animation:ccola 2.8s ease-in-out infinite}
+  @keyframes ccola{0%,52%,100%{transform:rotate(0)}7%,21%,35%{transform:rotate(20deg)}14%,28%,42%{transform:rotate(-12deg)}}
+  .cc-hola{position:fixed;right:max(18px,env(safe-area-inset-right,0px));max-width:min(262px,calc(100vw - 36px));background:#fff;color:#1f1b16;border-radius:16px 16px 4px 16px;padding:12px 36px 12px 14px;font-size:13.5px;line-height:1.45;box-shadow:0 12px 34px rgba(0,0,0,.24);z-index:50;cursor:pointer;opacity:0;transform:translateY(10px) scale(.96);transform-origin:100% 100%;transition:opacity .35s,transform .35s;pointer-events:none}
+  .cc-hola.ver{opacity:1;transform:none;pointer-events:auto}
+  .cc-hola b{display:block;font-weight:600;margin-bottom:2px}
+  .cc-hola button{position:absolute;top:4px;right:5px;border:0;background:none;font-size:19px;line-height:1;color:#8b8478;cursor:pointer;padding:4px 7px}
+  @media (prefers-reduced-motion:reduce){.cc-mano{animation:none}.cc-hola{transition:none}}
   .cc-btn.abierto{display:none}
+  .cc-btn.mini{width:48px;padding:0;justify-content:center}.cc-btn.mini span+span{display:none}
   .cc{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:min(380px,calc(100vw - 24px));height:min(600px,calc(100vh - 36px));height:min(600px,calc(100dvh - 36px));background:#fff;border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.28);display:none;flex-direction:column;overflow:hidden;z-index:70;font-size:14px;color:#1f1b16}
   .cc.abierto{display:flex}
   .cc-head{background:var(--ink,#1a1611);color:var(--ink-fg,#f4efe6);padding:14px 16px;display:flex;align-items:center;gap:12px;flex:none}
@@ -134,14 +142,14 @@
   @keyframes ccp{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
   @media (max-width:900px){body:has(.sticky-bar) .cc-btn{bottom:calc(152px + env(safe-area-inset-bottom,0px))}}
   @media (max-width:560px){.cc{right:0;left:0;bottom:0;width:100%;height:100%;height:100dvh;border-radius:0}.cc-btn{height:44px;padding:0 13px 0 11px;font-size:12.5px}}
-  @media print{.cc,.cc-btn{display:none!important}}`;
+  @media print{.cc,.cc-btn,.cc-hola{display:none!important}}`;
   const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-5A8 8 0 1 1 21 12z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg>';
   const CHIPS = ['¿Cuánto cuesta el envío?', 'Formas de pago', '¿Puedo pagar en OXXO?', '¿Cuánto tarda?', 'Garantía', '¿Dónde están?', 'Hablar con un asesor'];
   const BIENVENIDA = '¡Hola! 👋 Soy el asistente virtual de Cardian Muebles. Pregúntame por precios, envíos, pagos o cualquier mueble, o toca una opción.';
 
-  let est = { m: [], abierto: false, sinIA: false };
+  let est = { m: [], abierto: false, sinIA: false, saludo: false };
   try { const g = JSON.parse(sessionStorage.getItem(K) || 'null'); if (g && Array.isArray(g.m)) est = Object.assign(est, g); } catch (e) { /* sin guardado */ }
-  const guardar = () => { try { sessionStorage.setItem(K, JSON.stringify({ m: est.m.slice(-40), abierto: est.abierto, sinIA: est.sinIA })); } catch (e) { /* lleno */ } };
+  const guardar = () => { try { sessionStorage.setItem(K, JSON.stringify({ m: est.m.slice(-40), abierto: est.abierto, sinIA: est.sinIA, saludo: est.saludo })); } catch (e) { /* lleno */ } };
 
   let caja, lista, campo, boton, ocupado = false;
   // Texto → HTML seguro: escapa todo y solo vuelve liga las direcciones del sitio, de Google Maps y de WhatsApp.
@@ -189,7 +197,8 @@
 
   function montar() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn'; b.id = 'ccBtn'; b.setAttribute('aria-label', 'Abrir el chat de ayuda'); b.innerHTML = ICO + '<span>¿Dudas? Pregúntame</span>';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn'; b.id = 'ccBtn'; b.setAttribute('aria-label', 'Abrir el chat de ayuda'); b.innerHTML = '<span class="cc-mano" aria-hidden="true">👋</span><span>¡Hola! ¿Tienes dudas?</span>';
+    if (/^\/(carrito|checkout)/.test(location.pathname)) b.classList.add('mini');   // al pagar, solo el icono: que no tape el formulario
     caja = document.createElement('section'); caja.className = 'cc'; caja.id = 'ccCaja'; caja.setAttribute('aria-label', 'Chat de ayuda de Cardian Muebles');
     caja.innerHTML = '<header class="cc-head"><div class="av">CA</div><div><b>Asistente Cardian</b><small>Asistente virtual · responde al momento</small></div><button type="button" id="ccX" aria-label="Cerrar el chat">×</button></header>'
       + '<div class="cc-msgs" id="ccMsgs" aria-live="polite"></div>'
@@ -199,10 +208,25 @@
     document.body.appendChild(b); document.body.appendChild(caja);
     lista = caja.querySelector('#ccMsgs'); campo = caja.querySelector('#ccTxt'); boton = caja.querySelector('.cc-form button');
     const abrir = si => {
-      est.abierto = si; guardar(); caja.classList.toggle('abierto', si); b.classList.toggle('abierto', si);
+      est.abierto = si; if (si) est.saludo = true; guardar(); caja.classList.toggle('abierto', si); b.classList.toggle('abierto', si); if (si) quitarSaludo();
       if (si) { if (!est.m.length) decir('asistente', BIENVENIDA); lista.scrollTop = lista.scrollHeight; if (window.matchMedia('(min-width:561px)').matches) setTimeout(() => campo.focus(), 60); }
     };
     b.onclick = () => abrir(true);
+    // Saludo: a los pocos segundos de entrar, el asistente saluda con un globo junto al botón (una vez por visita;
+    // no sale en el carrito ni al pagar, para no distraer).
+    let hola = null;
+    function quitarSaludo() { if (hola) { const h = hola; hola = null; h.classList.remove('ver'); setTimeout(() => h.remove(), 400); } }
+    if (!est.saludo && !est.abierto && !/^\/(carrito|checkout|gracias)/.test(location.pathname)) setTimeout(() => {
+      if (est.abierto || est.saludo || document.querySelector('.modal, .lead-modal, [role="dialog"]:not(.cc)')) return;
+      est.saludo = true; guardar();
+      hola = document.createElement('div'); hola.className = 'cc-hola'; hola.setAttribute('role', 'status');
+      hola.innerHTML = '<button type="button" aria-label="Cerrar el saludo">×</button><b>¡Hola! 👋 Bienvenido a Cardian Muebles</b>¿Te ayudo con precios, envíos o formas de pago? Pregúntame aquí.';
+      hola.style.bottom = (window.innerHeight - b.getBoundingClientRect().top + 10) + 'px';
+      document.body.appendChild(hola);
+      requestAnimationFrame(() => requestAnimationFrame(() => hola && hola.classList.add('ver')));
+      hola.onclick = e => { if (e.target.tagName === 'BUTTON') return quitarSaludo(); abrir(true); };
+      setTimeout(quitarSaludo, 14000);
+    }, 4500);
     caja.querySelector('#ccX').onclick = () => abrir(false);
     caja.querySelector('#ccForm').onsubmit = e => { e.preventDefault(); preguntar(campo.value); };
     caja.querySelectorAll('.cc-chips button').forEach(c => c.onclick = () => preguntar(c.textContent));
