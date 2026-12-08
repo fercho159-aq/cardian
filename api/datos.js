@@ -312,9 +312,10 @@ async function manejar(req, res) {
     if (!esAdmin(u)) return error(res, 403, 'Solo el administrador maneja usuarios');
     const lista = await A.usuarios();
     if (ac === 'crear') {
-      const usuario = String(b.usuario || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+      const usuario = A.normUsuario(b.usuario);
       if (usuario.length < 3) return error(res, 400, 'El usuario debe tener al menos 3 letras (sin espacios ni acentos)');
-      if (lista.some(x => x.usuario === usuario)) return error(res, 409, 'Ese usuario ya existe');
+      if (lista.some(x => !x.eliminado && A.normUsuario(x.usuario) === usuario)) return error(res, 409, 'Ese usuario ya existe');
+      if (typeof b.clave === 'string') b.clave = b.clave.trim();
       if (!b.nombre) return error(res, 400, 'Escribe el nombre');
       if (b.clave && String(b.clave).length < 8) return error(res, 400, 'La contraseña debe tener al menos 8 caracteres');
       const claveTemp = b.clave ? String(b.clave) : 'Cardian' + Math.floor(1000 + Math.random() * 9000);
@@ -339,10 +340,10 @@ async function manejar(req, res) {
     }
     if (ac === 'editar') {
       if (b.usuario !== undefined) {
-        const nuevoU = String(b.usuario || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+        const nuevoU = A.normUsuario(b.usuario);
         if (nuevoU !== x.usuario) {
           if (nuevoU.length < 3) return error(res, 400, 'El usuario debe tener al menos 3 letras (sin espacios ni acentos)');
-          if (lista.some(y => y.id !== x.id && y.usuario === nuevoU)) return error(res, 409, 'Ese usuario ya existe');
+          if (lista.some(y => y.id !== x.id && !y.eliminado && A.normUsuario(y.usuario) === nuevoU)) return error(res, 409, 'Ese usuario ya existe');
           x.usuario = nuevoU;
         }
       }
@@ -357,6 +358,7 @@ async function manejar(req, res) {
     }
     if (ac === 'clave') {
       // El admin escribe la contraseña que quiera (8+ caracteres) o se genera una al azar.
+      if (typeof b.clave === 'string') b.clave = b.clave.trim();
       if (b.clave && String(b.clave).length < 8) return error(res, 400, 'La contraseña debe tener al menos 8 caracteres');
       const claveTemp = b.clave ? String(b.clave) : 'Cardian' + Math.floor(1000 + Math.random() * 9000);
       x.clave = A.hashear(claveTemp); x.cambiarClave = b.obligar !== false; await store.set('usuarios', lista);

@@ -46,6 +46,9 @@ async function usuarios() {
   }
   return lista;
 }
+// El usuario para entrar se guarda en minúsculas, sin acentos ni espacios («María López» → «marialopez»).
+// Al entrar se limpia igual lo que se escribe, para que mayúsculas, acentos o un espacio de más no impidan el acceso.
+const normUsuario = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]/g, '').slice(0, 40);
 function publico(u) { if (!u) return null; const { clave, ...resto } = u; return resto; }
 
 async function usuarioActual(req) {
@@ -62,4 +65,4 @@ async function exigir(req, res, rol) {
   return u;
 }
 
-module.exports = { hashear, verificar, tokenDe, cookieSesion, usuarios, publico, usuarioActual, exigir, COOKIE, secretoDefault: esDesarrollo };
+module.exports = { normUsuario, hashear, verificar, tokenDe, cookieSesion, usuarios, publico, usuarioActual, exigir, COOKIE, secretoDefault: esDesarrollo };

@@ -118,6 +118,11 @@ async function verConteo(key) {
   if (remoto) return Number(await llamar(['GET', PREFIX + 'rl:' + key]) || 0);
   const c = (leerLocal()._rl || {})[key]; return c && c.hasta >= Date.now() ? c.n : 0;
 }
+// Segundos que faltan para que el contador se borre solo (0 si ya no existe).
+async function esperaConteo(key) {
+  if (remoto) { const t = Number(await llamar(['TTL', PREFIX + 'rl:' + key])); return t > 0 ? t : 0; }
+  const c = (leerLocal()._rl || {})[key]; return c && c.hasta >= Date.now() ? Math.ceil((c.hasta - Date.now()) / 1000) : 0;
+}
 async function borrarConteo(key) {
   if (remoto) { await llamar(['DEL', PREFIX + 'rl:' + key]); return; }
   const all = leerLocal(); if (all._rl) { delete all._rl[key]; escribirLocal(all); }
@@ -140,4 +145,4 @@ function modo() { return remoto ? 'upstash' : 'local'; }
 // Token privado de la base, solo para derivar la llave de firma (secreto.js).
 function tokenBase() { return remoto ? TOKEN : ''; }
 
-module.exports = { listaPush, listaLeer, get, set, del, actualizar, conCandado, incr, contar, verConteo, borrarConteo, modo, tokenBase };
+module.exports = { listaPush, listaLeer, get, set, del, actualizar, conCandado, incr, contar, verConteo, esperaConteo, borrarConteo, modo, tokenBase };

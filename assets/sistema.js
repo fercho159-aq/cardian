@@ -197,21 +197,35 @@
   const cerrarModal = () => { $('#modal-root').innerHTML = ''; };
 
   // ───────── acceso ─────────
-  function vistaLogin(err) {
+  // Ojito: cada campo de contraseña lleva un botón para ver u ocultar lo que se escribe.
+  const OJO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OJO_NO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.600 17.600 0 0 1-3.300 4.200M6.500 6.600C3.600 8.500 2 12 2 12s3.600 7 10 7a10.300 10.300 0 0 0 4.300-.900"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/></svg>';
+  function ojitos(raiz) {
+    (raiz || document).querySelectorAll('input[type="password"]').forEach(i => {
+      if (i.parentNode.classList.contains('pw')) return;
+      const w = document.createElement('div'); w.className = 'pw'; i.parentNode.insertBefore(w, i); w.appendChild(i);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pw-ojo'; b.innerHTML = OJO; b.title = 'Ver la contraseña'; b.setAttribute('aria-label', 'Ver la contraseña');
+      b.onclick = () => { const ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.innerHTML = ver ? OJO_NO : OJO; b.title = ver ? 'Ocultar la contraseña' : 'Ver la contraseña'; b.setAttribute('aria-label', b.title); i.focus(); };
+      w.appendChild(b);
+    });
+  }
+  function vistaLogin(err, usuarioEscrito) {
     $('#app').innerHTML = `<div class="login"><form class="box" id="login">
       <img src="/img/logo.png" alt="Cardian Muebles"><h1>Sistema Cardian</h1><p>Ventas, pedidos y clientes</p>
-      <div class="field"><label for="u">Usuario</label><input class="input" id="u" autocomplete="username" autofocus></div>
-      <div class="field"><label for="p">Contraseña</label><input class="input" id="p" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="u">Usuario</label><input class="input" id="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(usuarioEscrito || '')}" ${usuarioEscrito ? '' : 'autofocus'}></div>
+      <div class="field"><label for="p">Contraseña</label><input class="input" id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" ${usuarioEscrito ? 'autofocus' : ''}></div>
       ${err ? `<div class="err">${esc(err)}</div>` : ''}
       <button class="btn primary" style="width:100%" type="submit">Entrar</button>
       ${window.CardianApp && !CardianApp.instalada() ? `<button type="button" class="app-link" id="appLogin"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>Descargar la app en este equipo</button>` : ''}
       <p style="margin:16px 0 0;font-size:12px"><a href="/" style="color:var(--muted)">← Volver al sitio</a></p>
     </form></div>`;
     if ($('#appLogin')) $('#appLogin').onclick = () => CardianApp.abrir();
+    ojitos($('#login'));
     $('#login').onsubmit = async e => {
       e.preventDefault();
+      const escrito = $('#u').value.trim();
       try { await api('/api/auth', { accion: 'entrar', usuario: $('#u').value, clave: $('#p').value }); if (await actualizarSiHayVersion(true)) return; await cargar(); render(); if (S.yo.cambiarClave) pedirClave(true); }
-      catch (x) { vistaLogin(x.message); }
+      catch (x) { vistaLogin(x.message, escrito); }   // el usuario se queda escrito: solo se vuelve a teclear la contraseña
     };
   }
   function pedirClave(forzado) {
@@ -220,6 +234,7 @@
       <div class="field"><label>Nueva contraseña</label><input class="input" id="c1" type="password" autocomplete="new-password"></div>
       <div class="field"><label>Repítela</label><input class="input" id="c2" type="password" autocomplete="new-password"></div>`,
       `<button class="btn primary sm" id="okc">Guardar</button>`);
+    ojitos($('#modal'));
     $('#okc').onclick = async () => {
       if ($('#c1').value !== $('#c2').value) return toast('Las contraseñas no coinciden');
       try { await api('/api/auth', { accion: 'clave', actual: $('#c0') ? $('#c0').value : '', nueva: $('#c1').value }); S.yo.cambiarClave = false; m.cerrar(); toast('Contraseña guardada'); } catch (e) { toast(e.message); }
@@ -1206,12 +1221,12 @@
     const m = modal(u ? 'Editar a ' + esc(u.nombre) : 'Agregar usuario', `
       <div class="fields">
         <div class="field"><label>Nombre</label><input class="input" id="uN" value="${esc(u ? u.nombre : '')}" placeholder="Nombre y apellido"></div>
-        <div class="field"><label>Usuario para entrar</label><input class="input" id="uU" value="${esc(u ? u.usuario : '')}" placeholder="ej. maria (sin espacios)"></div>
+        <div class="field"><label>Usuario para entrar</label><input class="input" id="uU" value="${esc(u ? u.usuario : '')}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ej. maria (sin espacios)"><span class="note">Se guarda en minúsculas, sin acentos ni espacios.</span></div>
         <div class="field"><label>Rol</label><select class="input" id="uR" ${u && u.id === S.yo.id ? 'disabled' : ''}>${opts([['vendedor', 'Vendedor (muebles, sus leads y sus ventas)'], ['supervisor', 'Admin de atención (Muebles, Leads y WhatsApp)'], ['admin', 'Administrador (ve todo)']], u ? u.rol : 'vendedor')}</select><span class="note">El vendedor ve el catálogo con precios, registra lo que vende (aunque el modelo no esté en la lista), imprime o manda el ticket, y solo ve sus leads y sus ventas. El admin de atención solo ve Muebles, Leads y WhatsApp, pero de todos los vendedores.</span></div>
         <div class="field"><label>Sucursal</label>${S.sucursales.length ? `<select class="input" id="uS">${opts(S.sucursales, u ? u.sucursal : '', 'Sin sucursal')}</select>` : `<input class="input" id="uS" value="${esc(u ? u.sucursal : '')}" placeholder="Opcional">`}</div>
         ${compartido() ? `<input type="hidden" id="uW" value="${u ? u.whatsapp || '' : ''}">` : `<div class="field"><label>WhatsApp propio (10 dígitos)</label><input class="input" id="uW" inputmode="tel" value="${u ? u.whatsapp || '' : ''}"><span class="note">A este número llegan los clientes del sitio que le toquen.</span></div>`}
         <div class="field" style="display:flex;flex-direction:column;justify-content:end;gap:8px"><label class="chk"><input type="checkbox" id="uL" ${!u || u.recibeLeads !== false ? 'checked' : ''}> Recibe leads del reparto</label>${u && u.id !== S.yo.id ? `<label class="chk"><input type="checkbox" id="uA" ${u.activo ? 'checked' : ''}> Cuenta activa (si la quitas, ya no puede entrar)</label>` : ''}</div>
-        ${!u ? `<div class="field full"><label>Contraseña</label><input class="input" id="uC" placeholder="Escribe una (mínimo 8) o déjala vacía y se genera"><label class="chk" style="margin-top:8px"><input type="checkbox" id="uO" checked> Pedirle que la cambie la primera vez que entre</label></div>` : ''}
+        ${!u ? `<div class="field full"><label>Contraseña</label><input class="input" id="uC" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Escribe una (mínimo 8) o déjala vacía y se genera"><label class="chk" style="margin-top:8px"><input type="checkbox" id="uO" checked> Pedirle que la cambie la primera vez que entre</label></div>` : ''}
       </div>
       <div id="uTemp"></div>`,
       `${u && u.id !== S.yo.id ? '<button class="btn sm" id="uElim" style="color:#b4322b;border-color:#e7b9b4;margin-right:auto">Eliminar usuario</button>' : ''}${u ? `<button class="btn sm" id="uClave">Usuario y contraseña</button>` : ''}<button class="btn primary sm" id="okU">${u ? 'Guardar cambios' : 'Crear usuario'}</button>`);
@@ -1231,7 +1246,7 @@
     modal('Usuario y contraseña de ' + esc(u.nombre), `
       <p class="note" style="margin:0 0 12px">Cambia lo que necesites: el usuario, la contraseña o los dos.</p>
       <div class="field"><label>Usuario para entrar</label><input class="input" id="kU" value="${esc(u.usuario)}" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="ej. maria (sin espacios)"></div>
-      <div class="field"><label>Nueva contraseña</label><div style="display:flex;gap:8px"><input class="input" id="kC" autocomplete="off" placeholder="Mínimo 8 · vacía: se queda la que tiene"><button type="button" class="btn sm" id="kGen">Generar</button></div><span class="note">La contraseña anterior deja de servir en cuanto guardes una nueva.</span></div>
+      <div class="field"><label>Nueva contraseña</label><div style="display:flex;gap:8px"><input class="input" id="kC" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Mínimo 8 · vacía: se queda la que tiene"><button type="button" class="btn sm" id="kGen">Generar</button></div><span class="note">La contraseña anterior deja de servir en cuanto guardes una nueva.</span></div>
       <label class="chk"><input type="checkbox" id="kO" ${u.id === S.yo.id ? '' : 'checked'}> Pedirle que cambie la contraseña al entrar</label>
       <div id="kRes" style="margin-top:12px"></div>`,
       `<button class="btn primary sm" id="kOk">Guardar</button>`);

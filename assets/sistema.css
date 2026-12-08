@@ -427,3 +427,8 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 .seg-resumen button.alerta:not(.on){background:#fff4d6;border-color:#f0d27a;color:#7a5200}
 .wa-seg .rec{flex:none}
 @media (max-width:700px){.lead .acts{flex-wrap:wrap}.com-rec select,.com-rec input{min-width:100%}.com-rec .btn{flex:1;justify-content:center}}
+/* Ojito para ver la contraseña */
+.pw{position:relative}
+.pw .input{padding-right:46px;width:100%}
+.pw-ojo{position:absolute;top:0;right:0;height:100%;width:44px;display:grid;place-items:center;border:0;background:none;color:var(--muted);cursor:pointer;padding:0}
+.pw-ojo:hover{color:var(--fg)}
