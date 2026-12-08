@@ -1,0 +1,8 @@
+{
+  "name": "cardian-sitio",
+  "private": true,
+  "description": "Sitio y sistema de Cardian Muebles (estático + funciones en api/). La única dependencia es el SDK de Claude para el chat de ayuda.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
+  }
+}

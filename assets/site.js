@@ -182,6 +182,8 @@
     leadModal(producto, texto);
   });
   document.addEventListener('DOMContentLoaded', mount);
+  // Chat de ayuda (asistente virtual): se carga aparte, cuando la página ya está lista, para no frenarla.
+  if (!/^\/(ticket|sala-3d)/.test(location.pathname)) window.addEventListener('load', () => setTimeout(() => { const s = document.createElement('script'); s.src = '/assets/chat.js?v=2026120801'; s.defer = true; document.body.appendChild(s); }, 400));
 
   // Cupón que llega por liga (?cupon=CODIGO): se guarda para aplicarlo solo en el checkout.
   const CUPK = 'cardian_cupon';
