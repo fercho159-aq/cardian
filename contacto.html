@@ -110,13 +110,14 @@
 
 <section class="section band-soft" id="ubicacion">
   <div class="wrap">
-    <div class="section-head reveal"><div><div class="eyebrow">Ubicación</div><h2>Encuéntranos en Google Maps</h2><p>Nuestra ficha de Google en vivo: ubicación, calificación y reseñas de clientes. Para recoger en bodega, agenda tu cita por WhatsApp.</p></div></div>
+    <div class="section-head reveal"><div><div class="eyebrow">Ubicación</div><!-- La calificación de la tarjeta (5.0, 4 reseñas) es la de la ficha de Google al 8 dic 2026. Con GOOGLE_PLACES_KEY en Vercel se actualiza sola; sin ella hay que cambiarla aquí a mano. -->
+    <h2>Encuéntranos en Google Maps</h2><p>Nuestra ficha de Google en vivo: ubicación, calificación y reseñas de clientes. Para recoger en bodega, agenda tu cita por WhatsApp.</p></div></div>
     <div class="gficha reveal">
       <div class="gcard">
         <img class="gfoto" id="gFoto" src="/img/sala-vasili-amb.jpg" alt="Cardian Muebles" loading="lazy" referrerpolicy="no-referrer">
         <div class="gbody">
           <h3 id="gNombre">Cardian Muebles</h3>
-          <a class="grate" id="gRate" href="https://maps.app.goo.gl/N1pVyLNpse7udbEt5" target="_blank" rel="noopener" hidden><b id="gCal"></b><span class="gst" id="gSt" aria-hidden="true">★★★★★</span><span id="gTot"></span></a>
+          <a class="grate" id="gRate" href="https://maps.app.goo.gl/N1pVyLNpse7udbEt5" target="_blank" rel="noopener" aria-label="Calificación en Google"><b id="gCal">5.0</b><span class="gst" id="gSt" aria-hidden="true">★★★★★</span><span id="gTot">(4)</span></a>
           <div class="gtipo" id="gTipo">Fábrica de muebles</div>
         </div>
         <div class="gacts">
@@ -134,7 +135,7 @@
       <div class="mapa"><iframe src="https://www.google.com/maps?q=Cardian+Muebles&ll=19.6363663,-99.0557476&z=16&output=embed" title="Ubicación de Cardian Muebles en Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
     </div>
     <div class="gres reveal">
-      <div class="gres-head"><h3>Opiniones de nuestros clientes</h3><span class="fuente" id="gFuente">Reseñas publicadas en Google</span>
+      <div class="gres-head"><h3>Opiniones de nuestros clientes</h3><span class="fuente" id="gFuente">5.0 de 5 · 4 reseñas en Google</span>
         <div class="bts"><a class="btn gold" id="gEscribir" href="https://search.google.com/local/writereview?placeid=ChIJQVgT3-Pz0YURQdEiQhcnftc" target="_blank" rel="noopener">Escribir una reseña</a><a class="btn ghost" href="https://maps.app.goo.gl/N1pVyLNpse7udbEt5" target="_blank" rel="noopener">Ver todas en Google</a></div></div>
       <div class="gres-lista" id="gLista"></div>
     </div>
