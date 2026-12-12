@@ -6,13 +6,16 @@
 // Variables en Vercel:
 //   WA_API_URL          URL pública del servicio (ej. https://whats.appsoluciones.duckdns.org)
 //   WA_SERVICE_TOKEN    token del servicio (mínimo 32 chars)
-//   WA_ACCOUNT_ID       id numérico de la cuenta Cardian en ese servidor (ej. "8")
+//   WA_ACCOUNT_ID       id numérico de la cuenta Cardian en ese servidor (ej. "8"). Solo es respaldo: la cuenta se
+//                       busca primero por teléfono, porque si la borran y la vuelven a vincular nace con otro id.
+//   WA_PHONE            teléfono del negocio a 10 dígitos (por defecto 3347662784)
 //   WA_ACT_AS           usuario del servicio en cuyo nombre actuamos (por defecto "admin")
 
 const URL_ = (process.env.WA_API_URL || '').replace(/\/+$/, '');
 const TOKEN = process.env.WA_SERVICE_TOKEN || '';
 const ACCOUNT = String(process.env.WA_ACCOUNT_ID || '').trim();
 const ACT_AS = process.env.WA_ACT_AS || 'admin';
+const TELEFONO = String(process.env.WA_PHONE || '3347662784').replace(/\D/g, '').slice(-10);
 
 const waEnabled = Boolean(URL_ && TOKEN.length >= 32 && ACCOUNT);
 
@@ -54,27 +57,46 @@ const q = (o) => Object.entries(o || {}).filter(([, v]) => v !== undefined && v 
 async function cuentas() { return llamar('/api/accounts'); }
 
 // La cuenta de Cardian: estado de conexión, teléfono, label. null si no se encuentra.
+// Se elige por teléfono (la conectada, si hay varias) y, si ninguna coincide, por WA_ACCOUNT_ID.
 async function miCuenta() {
   const lista = await cuentas();
-  return lista.find(c => String(c.account) === ACCOUNT) || null;
+  const mias = lista.filter(c => telDeJid(c.phone) === TELEFONO);
+  const cuenta = mias.find(c => c.status === 'connected') || mias[0] || lista.find(c => String(c.account) === ACCOUNT) || null;
+  recordada = cuenta ? { id: String(cuenta.account), hasta: Date.now() + 60 * 1000 } : null;
+  return cuenta;
 }
+
+// Id de la cuenta para armar las rutas. Se recuerda 1 minuto para no preguntar la lista en cada mensaje.
+let recordada = null;
+async function idCuenta() {
+  if (recordada && recordada.hasta > Date.now()) return recordada.id;
+  const cuenta = await miCuenta();
+  if (!cuenta) throw new Error('La cuenta de WhatsApp de Cardian no está en el servidor o el sistema no tiene permiso para verla');
+  return String(cuenta.account);
+}
+const rutaCuenta = async () => '/api/accounts/' + encodeURIComponent(await idCuenta());
+
+// El servidor manda las horas en milisegundos; el sistema las usa en segundos (igual que WhatsApp).
+const enSegundos = t => { const n = Number(t) || 0; return n > 1e11 ? Math.floor(n / 1000) : n; };
 
 // Lista de chats (bandeja). Acepta offset/limit/q/archived para paginación y búsqueda.
 async function chats({ limit = 200, offset = 0, q: busca = '', archivados = false } = {}) {
   const qs = q({ limit, offset, q: busca, archived: archivados ? 1 : undefined });
-  return llamar(`/api/accounts/${encodeURIComponent(ACCOUNT)}/chats${qs ? '?' + qs : ''}`);
+  const lista = await llamar(`${await rutaCuenta()}/chats${qs ? '?' + qs : ''}`);
+  return (lista || []).map(c => ({ ...c, last_ts: enSegundos(c.last_ts) }));
 }
 
 // Hilo de mensajes de un chat (jid). Ordenados del más viejo al más reciente.
 async function mensajes(jid, { limit = 50 } = {}) {
-  return llamar(`/api/accounts/${encodeURIComponent(ACCOUNT)}/chats/${encodeURIComponent(jid)}/messages?limit=${limit}`);
+  const lista = await llamar(`${await rutaCuenta()}/chats/${encodeURIComponent(jid)}/messages?limit=${limit}`);
+  return (lista || []).map(m => ({ ...m, ts: enSegundos(m.ts) }));
 }
 
 // Envía un mensaje de texto al chat. Devuelve { id } con el waId del mensaje enviado.
 async function enviar(jid, texto) {
   const body = String(texto || '').trim();
   if (!jid || !body) throw new Error('Faltan jid o texto');
-  return llamar(`/api/accounts/${encodeURIComponent(ACCOUNT)}/send`, { method: 'POST', body: { jid, text: body.slice(0, 4000) } });
+  return llamar(`${await rutaCuenta()}/send`, { method: 'POST', body: { jid, text: body.slice(0, 4000) } });
 }
 
 // Adjuntos (documentos, fotos, videos). Dos caminos:
@@ -83,7 +105,7 @@ async function enviar(jid, texto) {
 // 2) Respaldo: el archivo pasa por la función de Vercel y de ahí a /send-media (máx. ~4 MB).
 async function boletoSubida(jid) {
   if (!jid) throw new Error('Falta jid');
-  const r = await llamar(`/api/accounts/${encodeURIComponent(ACCOUNT)}/upload-grant`, { method: 'POST', body: { jid } });
+  const r = await llamar(`${await rutaCuenta()}/upload-grant`, { method: 'POST', body: { jid } });
   return { url: URL_ + '/api/upload/' + encodeURIComponent(r.token), expira: r.expires_in };
 }
 async function enviarArchivo(jid, { buffer, mimetype, nombre, caption, kind }) {
@@ -93,7 +115,7 @@ async function enviarArchivo(jid, { buffer, mimetype, nombre, caption, kind }) {
   if (caption) fd.append('caption', String(caption).slice(0, 4000));
   if (kind) fd.append('kind', kind); // 'voice' → el servidor la convierte a nota de voz (ogg/opus)
   fd.append('file', new Blob([buffer], { type: mimetype || 'application/octet-stream' }), nombre || 'archivo');
-  const r = await fetch(URL_ + `/api/accounts/${encodeURIComponent(ACCOUNT)}/send-media`, {
+  const r = await fetch(URL_ + `${await rutaCuenta()}/send-media`, {
     method: 'POST', headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS }, body: fd, signal: AbortSignal.timeout(25000), cache: 'no-store',
   });
   const txt = await r.text(); let j; try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = txt; }
@@ -104,13 +126,10 @@ async function enviarArchivo(jid, { buffer, mimetype, nombre, caption, kind }) {
 // Descarga el archivo de un mensaje (para oír audios en el chat). Devuelve { buffer, tipo }.
 async function media(jid, msgId) {
   if (!waEnabled) sinConfig();
-  const r = await fetch(URL_ + `/api/accounts/${encodeURIComponent(ACCOUNT)}/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, { headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
+  const r = await fetch(URL_ + `${await rutaCuenta()}/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, { headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
   if (!r.ok) { const e = new Error('WA ' + r.status); e.status = r.status; throw e; }
   return { buffer: Buffer.from(await r.arrayBuffer()), tipo: r.headers.get('content-type') || 'application/octet-stream' };
 }
-
-// URL pública del avatar (la pintamos desde el navegador; el servidor sirve PNG/JPG).
-function avatarUrl(jid) { return `${URL_}/api/accounts/${encodeURIComponent(ACCOUNT)}/avatar/${encodeURIComponent(jid)}`; }
 
 // De un jid de WhatsApp a 10 dígitos mexicanos (quita @s.whatsapp.net / @c.us, 52, 521).
 function telDeJid(jid) {
@@ -139,4 +158,4 @@ function jidDeTel(tel10) {
   return '52' + d + '@s.whatsapp.net';
 }
 
-module.exports = { leadDeChat, puedeAtender, waEnabled, cuentas, miCuenta, chats, mensajes, enviar, boletoSubida, enviarArchivo, media, avatarUrl, telDeJid, jidDeTel, ACCOUNT, ACT_AS, URL_ };
+module.exports = { leadDeChat, puedeAtender, waEnabled, cuentas, miCuenta, chats, mensajes, enviar, boletoSubida, enviarArchivo, media, telDeJid, jidDeTel, ACCOUNT, ACT_AS, URL_ };
