@@ -123,12 +123,14 @@ async function enviarArchivo(jid, { buffer, mimetype, nombre, caption, kind }) {
   return j;
 }
 
-// Descarga el archivo de un mensaje (para oír audios en el chat). Devuelve { buffer, tipo }.
-async function media(jid, msgId) {
+// Descarga el archivo de un mensaje (foto, video, audio, documento), entero o la parte que diga «rango» (bytes=a-b).
+// Devuelve { buffer, tipo, ini, total }; total es null si el servidor mandó el archivo entero.
+async function media(jid, msgId, rango) {
   if (!waEnabled) sinConfig();
-  const r = await fetch(URL_ + `${await rutaCuenta()}/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, { headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
+  const r = await fetch(URL_ + `${await rutaCuenta()}/media/${encodeURIComponent(jid)}/${encodeURIComponent(msgId)}`, { headers: { 'X-Service-Token': TOKEN, 'X-Act-As': ACT_AS, ...(rango ? { Range: rango } : {}) }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
   if (!r.ok) { const e = new Error('WA ' + r.status); e.status = r.status; throw e; }
-  return { buffer: Buffer.from(await r.arrayBuffer()), tipo: r.headers.get('content-type') || 'application/octet-stream' };
+  const parte = r.status === 206 && String(r.headers.get('content-range') || '').match(/^bytes (\d+)-\d+\/(\d+)$/);
+  return { buffer: Buffer.from(await r.arrayBuffer()), tipo: r.headers.get('content-type') || 'application/octet-stream', ini: parte ? +parte[1] : 0, total: parte ? +parte[2] : null };
 }
 
 // De un jid de WhatsApp a 10 dígitos mexicanos (quita @s.whatsapp.net / @c.us, 52, 521).

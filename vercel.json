@@ -51,7 +51,7 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!wa-media).*)",
       "headers": [
         {
           "key": "Cache-Control",

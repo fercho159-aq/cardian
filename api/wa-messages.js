@@ -32,6 +32,8 @@ module.exports = seguro(async (req, res) => {
       hora: m.ts || m.hora || null,
       status: m.status || null,
       tipo: m.media_type || null,
+      ancho: +m.width || null, alto: +m.height || null, // para apartar el lugar de la foto antes de que cargue
+      archivo: m.filename || null,
       borrado: !!m.deleted,
     })).filter(m => !m.borrado);
     return ok(res, { jid, mensajes: lista });

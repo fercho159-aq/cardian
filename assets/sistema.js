@@ -1397,7 +1397,7 @@
   const GRAB = { estado: '', rec: null, stream: null, trozos: [], jid: null, ms: 0, desde: 0, timer: null, ctx: null, ana: null, cuadro: 0, mime: '', blob: null, url: null };
   const GRAB_MAX = 10 * 60 * 1000; // 10 minutos
   const grabActiva = () => !!GRAB.estado && GRAB.estado !== 'pidiendo';
-  const waOcupado = () => !!GRAB.estado || [...document.querySelectorAll('.wa-msg audio')].some(a => !a.paused);
+  const waOcupado = () => !!GRAB.estado || [...document.querySelectorAll('.wa-msg audio, .wa-msg video')].some(a => !a.paused);
   const mmss = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const grabMs = () => GRAB.ms + (GRAB.estado === 'grabando' ? Date.now() - GRAB.desde : 0);
   const grabMime = () => ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -1617,6 +1617,34 @@
   const waHora = ts => { if (!ts) return ''; const d = new Date(ts * 1000); const hoy = new Date(); return d.toDateString() === hoy.toDateString() ? d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('es-MX', d.getFullYear() === hoy.getFullYear() ? { day: '2-digit', month: '2-digit' } : { day: '2-digit', month: '2-digit', year: '2-digit' }); };
   const waSepDia = ts => { if (!ts) return ''; const d = new Date(ts * 1000); const hoy = new Date(); const ayer = new Date(); ayer.setDate(hoy.getDate() - 1); if (d.toDateString() === hoy.toDateString()) return 'HOY'; if (d.toDateString() === ayer.toDateString()) return 'AYER'; return d.toLocaleDateString('es-MX', d.getFullYear() === hoy.getFullYear() ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase(); };
 
+  // Archivos del chat. El servidor de WhatsApp pone «[imagen]», «[video]»… cuando el mensaje no trae texto: aquí sobra.
+  const WA_TIPO = { image: '📷 Foto', video: '🎬 Video', audio: '🎤 Audio', voice: '🎤 Nota de voz', document: '📄 Documento', sticker: 'Sticker' };
+  const waSinMarca = t => /^\[(imagen|video|audio|sticker|documento|nota de video|nota de voz)\]$/i.test((t || '').trim()) ? '' : (t || '');
+  const waVista = t => { const k = { imagen: '📷 Foto', video: '🎬 Video', audio: '🎤 Audio', sticker: 'Sticker', documento: '📄 Documento', 'nota de video': '🎬 Video', 'nota de voz': '🎤 Nota de voz' }; return (t || '').replace(/^\[([a-zé ]+)\]$/i, (x, a) => k[a.toLowerCase()] || x); };
+  const waSrc = (jid, m) => '/api/wa-media?jid=' + encodeURIComponent(jid) + '&id=' + encodeURIComponent(m.id);
+  function waArchivo(jid, m) {
+    const src = waSrc(jid, m), pie = waSinMarca(m.texto), texto = pie ? '<div class="pie">' + esc(pie) + '</div>' : '';
+    if (m.tipo === 'audio' || m.tipo === 'voice') return `<span class="tipo">${WA_TIPO[m.tipo]}</span><audio controls preload="none" src="${esc(src)}" data-dl="${esc(src)}&amp;dl=1"></audio>${texto}`;
+    if (m.tipo === 'image') { const prop = m.ancho && m.alto ? Math.min(2, Math.max(.6, m.ancho / m.alto)) : 4 / 3; return `<button type="button" class="wa-foto" data-foto="${esc(src)}" style="aspect-ratio:${prop.toFixed(3)}" title="Ver la foto en grande"><img src="${esc(src)}" alt="Foto del chat" loading="lazy" decoding="async"></button>${texto}`; }
+    if (m.tipo === 'sticker') return `<img class="wa-sticker" src="${esc(src)}" alt="Sticker" loading="lazy">${texto}`;
+    if (m.tipo === 'video') return `<video class="wa-video" controls preload="none" playsinline src="${esc(src)}" data-dl="${esc(src)}&amp;dl=1"></video>${texto}`;
+    if (m.tipo === 'document') { const n = m.archivo || pie || 'Documento'; return `<a class="wa-doc" href="${esc(src)}&amp;nombre=${encodeURIComponent(n)}" target="_blank" rel="noopener">📄 <span>${esc(n)}</span><small>Abrir</small></a>${pie && pie !== n ? texto : ''}`; }
+    return '<span class="tipo">' + esc(m.tipo) + '</span>' + texto;
+  }
+  // Visor de fotos: en grande, con flechas para pasar a las demás del chat. Vive fuera de #app para que la bandeja pueda redibujarse debajo.
+  function waVisor(lista, i) {
+    const v = document.createElement('div'); v.id = 'waVisor'; v.className = 'wa-visor'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Foto del chat');
+    v.innerHTML = '<div class="barra"><span class="n"></span><a class="bajar" title="Guardar la foto">Descargar</a><button type="button" class="x" aria-label="Cerrar">×</button></div><button type="button" class="f ant" aria-label="Foto anterior">‹</button><img alt="Foto del chat"><button type="button" class="f sig" aria-label="Foto siguiente">›</button>';
+    const antes = document.activeElement, q1 = s => v.querySelector(s);
+    const pon = n => { i = (n + lista.length) % lista.length; q1('img').src = lista[i]; q1('.bajar').href = lista[i] + '&dl=1'; q1('.n').textContent = lista.length > 1 ? (i + 1) + ' de ' + lista.length : ''; };
+    const cerrar = () => { document.removeEventListener('keydown', tecla, true); v.remove(); if (antes && antes.isConnected) antes.focus(); };
+    const tecla = e => { if (e.key === 'Escape') cerrar(); else if (e.key === 'ArrowLeft') pon(i - 1); else if (e.key === 'ArrowRight') pon(i + 1); else return; e.preventDefault(); e.stopPropagation(); };
+    q1('.ant').hidden = q1('.sig').hidden = lista.length < 2;
+    q1('.ant').onclick = () => pon(i - 1); q1('.sig').onclick = () => pon(i + 1); q1('.x').onclick = cerrar;
+    v.onclick = e => { if (e.target === v) cerrar(); };
+    document.addEventListener('keydown', tecla, true); document.body.appendChild(v); pon(i); q1('.x').focus();
+  }
+
   function vistaWhatsApp() {
     if (grabActiva() && $('#waGrab')) return; // hay una nota de voz en curso: redibujar la perdería
     const huellaMs = l => l.length + '|' + ((l[l.length - 1] || {}).id || ''); S.wa.pintado = huellaMs(S.wa.mensajes || []);
@@ -1659,7 +1687,7 @@
         <div class="av">${waIniciales(c.nombre)}</div>
         <div class="mid">
           <div class="n"><b>${esc(c.nombre || c.tel10 || c.jid)}</b><time>${waHora(c.hora)}</time></div>
-          <div class="u">${esc(c.ultimo || '')}</div>
+          <div class="u">${esc(waVista(c.ultimo))}</div>
           <div class="tags">${tags.join('')}</div>
         </div>
         <div class="right">${c.noLeidos ? `<span class="badge-n">${c.noLeidos}</span>` : ''}</div>
@@ -1683,10 +1711,7 @@
         const quien = m.fromMe ? 'me' : '';
         const st = m.status ? ` data-st="${esc(m.status)}"` : '';
         const sender = (!m.fromMe && m.remitente) ? `<span class="sender">${esc(m.remitente)}</span>` : '';
-        const TIPO_M = { image: '📷 Foto', video: '🎬 Video', audio: '🎤 Audio', voice: '🎤 Nota de voz', document: '📄 Documento', sticker: 'Sticker' };
-        const esAudio = (m.tipo === 'audio' || m.tipo === 'voice') && m.id;
-        const srcA = esAudio ? '/api/wa-media?jid=' + encodeURIComponent(active.jid) + '&id=' + encodeURIComponent(m.id) : '';
-        const txt = esAudio ? `<span class="tipo">${TIPO_M[m.tipo]}</span><audio controls preload="none" src="${esc(srcA)}" data-dl="${esc(srcA)}&amp;dl=1"></audio>${m.texto ? '<br>' + esc(m.texto) : ''}` : (m.tipo ? '<span class="tipo">' + esc(TIPO_M[m.tipo] || m.tipo) + '</span>' + (m.texto ? '<br>' : '') : '') + esc(m.texto || '');
+        const txt = m.tipo && m.id ? waArchivo(active.jid, m) : esc(m.texto || '');
         hilo += `<div class="wa-msg ${quien}"${st}>${sender}${txt}<span class="meta">${m.hora ? new Date(m.hora * 1000).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>`;
       });
       if (!hilo) hilo = `<div class="wa-msgs-vacio">Sin mensajes en este chat</div>`;
@@ -1760,7 +1785,13 @@
 
     // Scroll al final de los mensajes
     const ml = $('#waMsgs'); if (ml) ml.scrollTop = ml.scrollHeight;
-    $$('.wa-msg audio').forEach(a => { a.onerror = () => { const d = document.createElement('a'); d.href = a.dataset.dl; d.className = 'wa-dl'; d.textContent = 'No se pudo reproducir aquí · Descargar'; a.replaceWith(d); }; a.onplay = () => $$('.wa-msg audio').forEach(o => { if (o !== a) o.pause(); }); });
+    $$('.wa-msg audio, .wa-msg video').forEach(a => { a.onerror = () => { const d = document.createElement('a'); d.href = a.dataset.dl; d.className = 'wa-dl'; d.textContent = 'No se pudo reproducir aquí · Descargar'; a.replaceWith(d); }; a.onplay = () => $$('.wa-msg audio, .wa-msg video').forEach(o => { if (o !== a) o.pause(); }); });
+    $$('.wa-foto').forEach(b => {
+      b.onclick = () => { if (b.classList.contains('falla')) { b.classList.remove('falla'); b.innerHTML = '<img alt="Foto del chat">'; const i = b.firstChild; i.onerror = falla; i.src = b.dataset.foto + '&r=' + Date.now(); return; } const l = $$('.wa-foto:not(.falla)'); waVisor(l.map(x => x.dataset.foto), l.indexOf(b)); };
+      const falla = () => { b.classList.add('falla'); b.innerHTML = '<span>📷 No se pudo cargar la foto.<br>Toca para intentar de nuevo o ábrela en el celular.</span>'; };
+      const im = b.querySelector('img'); if (im) im.onerror = falla;
+    });
+    $$('.wa-sticker').forEach(i => { i.onerror = () => { const s = document.createElement('span'); s.className = 'tipo'; s.textContent = 'Sticker'; i.replaceWith(s); }; });
 
     // Enviar
     const form = $('#waForm');

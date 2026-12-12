@@ -340,6 +340,27 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 @keyframes grab{50%{opacity:.2}}
 .wa-msg audio{display:block;width:250px;max-width:100%;height:38px;margin:4px 0 2px}
 .wa-msg .wa-dl{display:block;font-size:13px;color:#0b7d6c}
+/* Fotos, videos y documentos del chat */
+.wa-msg .wa-foto{display:block;width:280px;max-width:100%;max-height:360px;padding:0;margin:2px 0 4px;border:0;border-radius:6px;overflow:hidden;background:#e4ddd3;cursor:zoom-in}
+.wa-msg .wa-foto img{display:block;width:100%;height:100%;object-fit:cover}
+.wa-msg .wa-foto:focus-visible{outline:3px solid #128c7e;outline-offset:2px}
+.wa-msg .wa-foto.falla{cursor:pointer;padding:12px;color:#54656f;font:inherit;font-size:13px;white-space:normal}
+.wa-msg .wa-sticker{display:block;width:130px;height:130px;object-fit:contain}
+.wa-msg .wa-video{display:block;width:280px;max-width:100%;max-height:360px;margin:2px 0 4px;border-radius:6px;background:#111b21}
+.wa-msg .pie{white-space:pre-wrap}
+.wa-msg .wa-doc{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;margin:2px 0 4px;border-radius:6px;background:rgba(11,20,26,.06);color:#111b21;text-decoration:none;white-space:normal}
+.wa-msg .wa-doc span{flex:1;min-width:0;overflow-wrap:anywhere}
+.wa-msg .wa-doc small{color:#0b7d6c;font-weight:600}
+.wa-visor{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(11,20,26,.94)}
+.wa-visor img{max-width:calc(100vw - 24px);max-height:calc(100vh - 130px);object-fit:contain}
+.wa-visor .barra{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px 14px;color:#fff;font-size:14px}
+.wa-visor .barra .n{flex:1}
+.wa-visor .bajar{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid rgba(255,255,255,.4);border-radius:999px;color:#fff;text-decoration:none}
+.wa-visor button{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:1;cursor:pointer}
+.wa-visor button[hidden]{display:none}
+.wa-visor .f{position:absolute;top:50%;transform:translateY(-50%)}
+.wa-visor .ant{left:12px}
+.wa-visor .sig{right:12px}
 
 /* Cupones */
 .cup-acc{text-align:right;min-width:230px}.cup-acc .btn{margin:2px 0}
