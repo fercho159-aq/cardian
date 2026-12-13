@@ -7,6 +7,26 @@
   const fmt2 = n => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* ---------- medición: Google Tag Manager + Analytics 4 ----------
+     La cuenta es de Cardian (Analytics «cardianmuebles.com», G-KYRJME2XWG). Solo corre en el dominio real.
+     Nunca se mandan nombres, teléfonos ni la clave del ticket: de la dirección solo pasan los parámetros de PERMITIDOS.
+     Anuncios apagados (ad_* en «denied»), como dice el aviso de privacidad. Si algún día se usa Google Ads
+     con remarketing hay que cambiarlo aquí y también en /privacidad. */
+  const GTM_ID = 'GTM-WN8853W6';
+  const PERMITIDOS = /^(id|c|color|utm_[a-z]+|gclid|fbclid|ttclid|msclkid)$/;
+  const dirLimpia = (u, propia) => { try { const x = new URL(u); if (!propia && x.origin !== location.origin) return /mercado(pago|libre)\./.test(x.hostname) ? location.origin + '/checkout' : x.origin + '/'; [...x.searchParams.keys()].forEach(k => { if (!PERMITIDOS.test(k)) x.searchParams.delete(k); }); x.hash = ''; return x.href; } catch (e) { return ''; } };
+  const midiendo = /^(www\.)?cardianmuebles\.com$/.test(location.hostname);
+  function gtag() { window.dataLayer.push(arguments); }
+  if (midiendo) {
+    window.dataLayer = window.dataLayer || [];
+    gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
+    gtag('set', { page_location: dirLimpia(location.href, true), page_referrer: document.referrer ? dirLimpia(document.referrer) : '' });
+    gtag('js', new Date());
+    const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID; document.head.appendChild(s);
+  }
+  const medir = (evento, datos) => { if (midiendo) try { gtag('event', evento, datos || {}); } catch (e) { /* medir nunca debe frenar la página */ } };
+  const articulo = (p, opts, qty) => ({ item_id: p.id, item_name: p.name, item_category: (catOf(p.cat) || {}).name || p.cat, item_variant: opts && opts.tapiz && D.TAPIZ[opts.tapiz] ? D.TAPIZ[opts.tapiz].name : undefined, price: unitPrice(p, opts), quantity: qty || 1 });
+
   /* ---------- catálogo ---------- */
   const byId = id => D.products.find(p => p.id === id);
   const catOf = id => D.categories.find(c => c.id === id);
@@ -73,6 +93,7 @@
     const line = cart.find(l => l.key === key);
     if (line) line.qty += qty; else cart.push({ key, id, tapiz: opts.tapiz || null, mech: opts.mech || null, qty });
     setCart(cart);
+    const pm = byId(id); if (pm) { const a = articulo(pm, opts, qty); medir('add_to_cart', { currency: 'MXN', value: a.price * qty, items: [a] }); }
     const b = $('#cartCount'); if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
   }
   function renderCartCount() { const b = $('#cartCount'); if (b) { const n = cartCount(); b.textContent = n; b.hidden = n === 0; } }
@@ -169,7 +190,7 @@
       try { localStorage.setItem('cardian_lead', JSON.stringify({ nombre, tel })); } catch (x) {}
       const btn = $('button[type=submit]', m); btn.disabled = true; btn.textContent = 'Un momento…';
       let num = D.brand.wa;
-      try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre, tel, producto, mensaje: texto, web: $('#ldW', m) ? $('#ldW', m).value : '' }) }); const j = await r.json(); if (r.ok && j.wa) num = j.wa; } catch (x) {}
+      try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre, tel, producto, mensaje: texto, web: $('#ldW', m) ? $('#ldW', m).value : '' }) }); const j = await r.json(); if (r.ok) medir('generate_lead', { lead_source: 'WhatsApp', producto: producto || 'General' }); if (r.ok && j.wa) num = j.wa; } catch (x) {}
       cerrar();
       window.open('https://wa.me/' + num + '?text=' + encodeURIComponent('Hola, soy ' + nombre + '. ' + (texto || 'Quiero información.')), '_blank', 'noopener');
     };
@@ -179,6 +200,7 @@
     e.preventDefault();
     const texto = decodeURIComponent((a.href.split('text=')[1] || '').replace(/\+/g, ' ')).replace(/^Hola,?\s*(Cardian Muebles,?\s*)?/i, '').trim();
     const h1 = $('h1'); const producto = a.dataset.producto || (location.pathname.startsWith('/producto') && h1 ? h1.textContent.trim() : '');
+    medir('clic_whatsapp', { producto: producto || 'General' });
     leadModal(producto, texto);
   });
   document.addEventListener('DOMContentLoaded', mount);
@@ -203,5 +225,5 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(avisar, 600)); else setTimeout(avisar, 600);
     }
   } catch (e) { /* sin URLSearchParams */ }
-  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, cuponPendiente, reveal, wa, WA_SVG, reduceMotion };
+  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, articulo, cuponPendiente, reveal, wa, WA_SVG, reduceMotion };
 })();

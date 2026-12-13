@@ -115,6 +115,8 @@
   const C = window.Cardian, D = window.CARDIAN, { $, $$, fmt, fmt2 } = C;
   const lines = C.cartLines();
   if (!lines.length) { location.replace('/carrito'); return; }
+  const articulos = () => lines.map(l => C.articulo(l.p, l, l.qty));
+  C.medir('begin_checkout', { currency: 'MXN', value: C.subtotal(), items: articulos() });
   const o = Object.assign({ step: 1, delivery: 'ship', state: 'Ciudad de México', pay: 'mp', name: '', phone: '', email: '', street: '', colonia: '', cp: '', city: '', floor: 'pb', notes: '', invoice: false, rfc: '', razon: '' }, C.getOrder());
   if (o.step > 3) o.step = 1;
   o.pay = 'mp'; o.step = 1; // única forma de pago en línea, un solo paso
@@ -231,6 +233,8 @@
       if (!srv) srv = { folio: 'CM-' + String(Math.floor(100000 + Math.random() * 899999)), k: null, provisional: true };
       const done = { ...o, num: srv.folio, k: srv.k, mpUrl: srv.mpUrl || null, mpError: srv.mpError || null, lines: lines.map(l => ({ id: l.id, name: l.p.name, qty: l.qty, unit: l.unit, tapiz: l.tapiz ? D.TAPIZ[l.tapiz].name : '', mech: l.mech || '' })), totals: calc(), when: new Date().toISOString() };
       try { sessionStorage.setItem('cardian_done', JSON.stringify(done)); } catch (e) {}
+      // Pedido registrado y en camino a Mercado Pago. La venta (purchase) se mide en /gracias, ya pagada.
+      C.medir('add_payment_info', { currency: 'MXN', value: done.totals.total, payment_type: 'Mercado Pago', coupon: o.cupon ? o.cupon.codigo : undefined, items: articulos() });
       C.setCart([]); C.setOrder({});
       if (srv.mpUrl) { location.href = srv.mpUrl; return; }
       location.href = srv.k ? '/gracias?f=' + srv.folio + '&k=' + srv.k : '/gracias';

@@ -123,6 +123,7 @@
   document.title = p.name + ' · Cardian Muebles';
   $('#crumbs').innerHTML = `<a href="/">Inicio</a><span>/</span><a href="/${cat.id}">${cat.name}</a><span>/</span>${p.name}`;
   $('#moreLink').href = '/' + cat.id;
+  C.medir('view_item', { currency: 'MXN', value: p.price || 0, items: [C.articulo(p)] });
 
   const st = { tapiz: (p.defaultColor && (p.tapiz || []).includes(p.defaultColor)) ? p.defaultColor : (p.tapiz || [])[0] || null, mech: (p.mech || [{ name: null }])[0].name, qty: 1, delivery: 'ship', state: 'Ciudad de México' };
   // Foto por color: la foto original es la del color por defecto; los demás colores usan la variante recoloreada
