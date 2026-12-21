@@ -70,6 +70,8 @@ async function aplicarPago(p) {
   });
   if (nuevo && afectada && afectada.cupon && !afectada.cupon.contado) await require('./cupones').contarPago(afectada.folio);
   if (nuevo && afectada) await require('./bitacora').anotar('Mercado Pago', 'Venta', 'Pago aprobado de $' + Math.round(p.transaction_amount).toLocaleString('es-MX') + ' en el pedido ' + afectada.folio + ' de ' + ((afectada.cliente || {}).nombre || 'cliente'), afectada.folio);
+  // Pedido de la página web pagado: se le avisa a Meta para medir qué anuncios traen ventas (una vez por folio).
+  if (nuevo && afectada) await require('./meta').avisarCompra(afectada);
   return afectada;
 }
 // Valida la firma x-signature del webhook (si hay MP_WEBHOOK_SECRET configurado).

@@ -7,6 +7,14 @@ const MP = require('./_lib/mp');
 const CU = require('./_lib/cupones');
 const { cuerpo, ok, error, tel10, seguro, ip } = require('./_lib/http');
 
+// Para que Meta ligue la compra con el anuncio que la trajo (api/_lib/meta.js). Se borra en cuanto se avisa la compra.
+const rastreoDe = (b, req) => {
+  const m = b.meta || {}, r = { ip: ip(req), ua: String(req.headers['user-agent'] || '').slice(0, 400) };
+  if (/^fb\.\d\.\d{10,13}\.\d{5,25}$/.test(String(m.fbp || ''))) r.fbp = String(m.fbp);
+  if (/^fb\.\d\.\d{10,13}\.[\w-]{10,500}$/.test(String(m.fbc || ''))) r.fbc = String(m.fbc);
+  if (/^https:\/\/(www\.)?cardianmuebles\.com\//.test(String(m.url || ''))) r.url = String(m.url).split('?')[0].slice(0, 200);
+  return r;
+};
 const envioDe = b => b.envio && b.envio.tipo === 'domicilio' ? { tipo: 'domicilio', estado: b.envio.estado, direccion: b.envio.direccion } : { tipo: 'bodega' };
 
 module.exports = seguro(async (req, res) => {
@@ -52,6 +60,7 @@ module.exports = seguro(async (req, res) => {
   const vend = M.elegirVendedor(await A.usuarios());
   const v = M.nuevaVenta({ folio, origen: 'sitio', vendedorId: vend ? vend.id : null, lineas, envio, cliente: b.cliente, notas: [b.pago ? 'Forma de pago elegida: ' + b.pago : '', b.notas || ''].filter(Boolean).join(' · '), factura: b.factura }, null);
   v.pagoElegido = 'mp';
+  v.rastreo = rastreoDe(b, req);
   if (cupon) { v.cupon = cupon; v.historial.push({ cuando: new Date().toISOString(), quien: 'Sitio web', que: 'Cupón ' + cupon.codigo + ': −$' + cupon.descuento.toLocaleString('es-MX') }); }
   await store.actualizar('ventas', l => { l.unshift(v); });
   if (cupon) await store.actualizar('cupones', l => { const c = l.find(x => x.codigo === cupon.codigo); if (c) c.pedidos = (c.pedidos || 0) + 1; }).catch(() => {});

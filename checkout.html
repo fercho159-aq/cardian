@@ -220,7 +220,7 @@
       try {
         const r = await fetch('/api/pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
           lineas: lines.map(l => ({ id: l.id, color: l.tapiz || undefined, qty: l.qty })),
-          cliente: { nombre: o.name, tel: o.phone }, pago: 'mp', cupon: o.cupon ? o.cupon.codigo : undefined,
+          cliente: { nombre: o.name, tel: o.phone }, pago: 'mp', cupon: o.cupon ? o.cupon.codigo : undefined, meta: C.metaIds(),
           envio: o.delivery === 'store' ? { tipo: 'bodega' } : { tipo: 'domicilio', estado: o.state, direccion: [o.street, 'C.P. ' + o.cp].filter(Boolean).join(', ') },
           // Lo que ya no se pide aquí queda anotado para que el asesor lo pida por WhatsApp.
           notas: [o.delivery === 'ship' && !o.street ? 'Falta la calle y colonia: pedirla por WhatsApp' : '', o.invoice ? 'Pidió factura: pedir datos fiscales por WhatsApp' : ''].filter(Boolean).join(' · '),

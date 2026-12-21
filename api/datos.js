@@ -11,7 +11,8 @@ const esAdmin = u => u.rol === 'admin';
 const veTodo = u => u.rol === 'admin' || u.rol === 'supervisor';
 const ROLES = ['admin', 'supervisor', 'vendedor'];
 const rolDe = r => ROLES.includes(r) ? r : 'vendedor';
-const visiblesVentas = (lista, u) => esAdmin(u) ? lista : lista.filter(v => v.vendedorId === u.id);
+// rastreo (IP, navegador y cookies de Meta del pedido web) solo lo usa el servidor para avisar la compra a Meta: no se manda al sistema.
+const visiblesVentas = (lista, u) => (esAdmin(u) ? lista : lista.filter(v => v.vendedorId === u.id)).map(({ rastreo, ...v }) => v);
 const visiblesLeads = (lista, u) => veTodo(u) ? lista : lista.filter(l => l.vendedorId === u.id);
 const hist = (obj, quien, que) => { (obj.historial = obj.historial || []).push({ cuando: ahora(), quien, que }); };
 // Recordatorio de un lead: cuándo volver a buscar al cliente. Uno por lead; acepta desde ahora hasta un año.
@@ -142,7 +143,7 @@ async function manejar(req, res) {
     if (c === 'leads' || c === 'todo') out.leads = visiblesLeads(await store.get('leads', []), u);
     if (c === 'usuarios' || c === 'todo') out.usuarios = usuarios.map(x => esAdmin(u) ? A.publico(x) : { id: x.id, nombre: x.nombre, rol: x.rol, sucursal: x.sucursal, activo: x.activo });
     if (c === 'sucursales' || c === 'todo') out.sucursales = await store.get('sucursales', []);
-    if (c === 'ajustes' || c === 'todo') out.ajustes = { almacen: store.modo(), secretoDefault: A.secretoDefault, mpConfigurado: !!process.env.MP_ACCESS_TOKEN, mpPrueba: !!(process.env.MP_ACCESS_TOKEN || '').startsWith('TEST-'), mpWebhook: !!process.env.MP_WEBHOOK_SECRET, waConfigurado: !!process.env.WA_VERIFY_TOKEN, waFirma: !!process.env.WA_APP_SECRET, waBandeja: !!(process.env.WA_API_URL && (process.env.WA_SERVICE_TOKEN || '').length >= 32 && process.env.WA_ACCOUNT_ID), ...(await store.get('ajustes', {})) };
+    if (c === 'ajustes' || c === 'todo') out.ajustes = { almacen: store.modo(), secretoDefault: A.secretoDefault, metaConfigurado: require('./_lib/meta').configurado(), metaPixel: require('./_lib/meta').pixel(), mpConfigurado: !!process.env.MP_ACCESS_TOKEN, mpPrueba: !!(process.env.MP_ACCESS_TOKEN || '').startsWith('TEST-'), mpWebhook: !!process.env.MP_WEBHOOK_SECRET, waConfigurado: !!process.env.WA_VERIFY_TOKEN, waFirma: !!process.env.WA_APP_SECRET, waBandeja: !!(process.env.WA_API_URL && (process.env.WA_SERVICE_TOKEN || '').length >= 32 && process.env.WA_ACCOUNT_ID), ...(await store.get('ajustes', {})) };
     if (esAdmin(u) && (c === 'ajustes' || c === 'todo')) { out.accesos = (await store.get('accesos', [])).slice(0, 40); out.eliminados = (await store.get('eliminados', [])).slice(0, 20); }
     out.yo = A.publico(u);
     const extras = (await store.get('modelos', [])).filter(m => m.activo !== false);
@@ -225,7 +226,10 @@ async function manejar(req, res) {
       hist(v, u.nombre, 'Nota: ' + String(b.texto || '').slice(0, 300));
     } else return error(res, 400, 'Acción desconocida');
     await store.set('ventas', ventas);
-    return ok(res, { venta: v, k: M.llaveTicket(v.folio) });
+    // Pedido de la página web pagado por fuera de Mercado Pago (transferencia, efectivo): también se le avisa a Meta.
+    if (ac === 'abonar') await require('./_lib/meta').avisarCompra(v);
+    const { rastreo, ...vv } = v;
+    return ok(res, { venta: vv, k: M.llaveTicket(v.folio) });
   }
 
   // ───── Leads ─────
@@ -558,6 +562,15 @@ async function manejar(req, res) {
     if (b.accion === 'limpiarBitacora') {
       await store.set('accesos', [{ cuando: ahora(), usuario: u.usuario, ip: '', ok: true, motivo: 'bitácora limpiada' }]);
       return ok(res, { ok: true });
+    }
+    // Evento de prueba de Meta: solo se ve en «Probar eventos» del Administrador de eventos, no cuenta como venta.
+    if (b.accion === 'probarMeta') {
+      const MT = require('./_lib/meta');
+      if (!MT.configurado()) return error(res, 400, 'Faltan META_PIXEL_ID y META_CAPI_TOKEN en Vercel');
+      const codigo = String(b.codigo || '').trim();
+      if (!/^TEST\w{2,20}$/.test(codigo)) return error(res, 400, 'Pega el código de prueba que da Meta (empieza con TEST)');
+      try { const j = await MT.prueba(codigo, req); return ok(res, { ok: true, recibidos: j.events_received || 0 }); }
+      catch (e) { return error(res, 502, 'Meta: ' + e.message); }
     }
     const cur = await store.get('ajustes', {});
     const permitidos = ['negocio', 'leyendaTicket', 'waNegocio', 'msi', 'numeroCompartido'];

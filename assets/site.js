@@ -24,7 +24,47 @@
     gtag('js', new Date());
     const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID; document.head.appendChild(s);
   }
-  const medir = (evento, datos) => { if (midiendo) try { gtag('event', evento, datos || {}); } catch (e) { /* medir nunca debe frenar la página */ } };
+
+  /* ---------- Píxel de Meta (anuncios de Facebook e Instagram) ----------
+     Recibe los mismos eventos que Analytics para que Meta sepa qué anuncios traen visitas, carritos y ventas.
+     La compra también la manda el servidor (api/_lib/meta.js) con el mismo id «compra-<folio>»: Meta la cuenta una vez.
+     Se prende al poner aquí el número del Píxel (Administrador de eventos de Meta → Conjuntos de datos). */
+  const META_PIXEL = '1475582414186717'; // Píxel «Cardian Muebles sitio» (dic 2026)
+  const META = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', add_payment_info: 'AddPaymentInfo', purchase: 'Purchase', generate_lead: 'Lead', clic_whatsapp: 'Contact' };
+  const conMeta = midiendo && /^\d{8,20}$/.test(META_PIXEL);
+  if (conMeta) {
+    /* código base oficial del Píxel */
+    !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); }; if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v; s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+    window.fbq('init', META_PIXEL);
+    window.fbq('track', 'PageView');
+  }
+  // Si la visita llegó de un anuncio (fbclid), se guarda para que la compra que avisa el servidor se ligue a ese anuncio
+  // aunque el navegador bloquee el Píxel. Dura 90 días, como la cookie _fbc de Meta.
+  const leerCookie = n => { const m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : ''; };
+  if (midiendo) try { const fc = new URLSearchParams(location.search).get('fbclid'); if (fc && /^[\w-]{10,500}$/.test(fc)) localStorage.setItem('cardian_fbc', JSON.stringify({ v: 'fb.1.' + Date.now() + '.' + fc, t: Date.now() })); } catch (e) {}
+  const metaIds = () => {
+    let fbc = leerCookie('_fbc');
+    if (!fbc) try { const x = JSON.parse(localStorage.getItem('cardian_fbc') || 'null'); if (x && Date.now() - x.t < 90 * 864e5) fbc = x.v; } catch (e) {}
+    return { fbp: leerCookie('_fbp') || undefined, fbc: fbc || undefined, url: location.origin + location.pathname };
+  };
+  const aMeta = (evento, d) => {
+    const nombre = META[evento]; if (!nombre) return;
+    const items = d.items || [], p = {};
+    if (d.value != null) { p.value = Math.round(d.value * 100) / 100; p.currency = d.currency || 'MXN'; }
+    if (items.length) {
+      p.content_type = 'product'; p.content_ids = items.map(i => i.item_id);
+      p.contents = items.map(i => ({ id: i.item_id, quantity: i.quantity || 1, item_price: i.price }));
+      p.num_items = items.reduce((s, i) => s + (i.quantity || 1), 0);
+      if (items.length === 1) { p.content_name = items[0].item_name; if (items[0].item_category) p.content_category = items[0].item_category; }
+    }
+    if (d.producto) p.content_name = d.producto;
+    window.fbq('track', nombre, p, evento === 'purchase' && d.transaction_id ? { eventID: 'compra-' + d.transaction_id } : undefined);
+  };
+  const medir = (evento, datos) => {
+    if (!midiendo) return;
+    try { gtag('event', evento, datos || {}); } catch (e) { /* medir nunca debe frenar la página */ }
+    if (conMeta) try { aMeta(evento, datos || {}); } catch (e) {}
+  };
   const articulo = (p, opts, qty) => ({ item_id: p.id, item_name: p.name, item_category: (catOf(p.cat) || {}).name || p.cat, item_variant: opts && opts.tapiz && D.TAPIZ[opts.tapiz] ? D.TAPIZ[opts.tapiz].name : undefined, price: unitPrice(p, opts), quantity: qty || 1 });
 
   /* ---------- catálogo ---------- */
@@ -225,5 +265,5 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(avisar, 600)); else setTimeout(avisar, 600);
     }
   } catch (e) { /* sin URLSearchParams */ }
-  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, articulo, cuponPendiente, reveal, wa, WA_SVG, reduceMotion };
+  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, metaIds, articulo, cuponPendiente, reveal, wa, WA_SVG, reduceMotion };
 })();
