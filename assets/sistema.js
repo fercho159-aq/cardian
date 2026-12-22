@@ -1436,7 +1436,18 @@
   const GRAB = { estado: '', rec: null, stream: null, trozos: [], jid: null, ms: 0, desde: 0, timer: null, ctx: null, ana: null, cuadro: 0, mime: '', blob: null, url: null };
   const GRAB_MAX = 10 * 60 * 1000; // 10 minutos
   const grabActiva = () => !!GRAB.estado && GRAB.estado !== 'pidiendo';
-  const waOcupado = () => !!GRAB.estado || [...document.querySelectorAll('.wa-msg audio, .wa-msg video')].some(a => !a.paused);
+  // Caritas del chat: las más usadas en ventas, por grupo; «Recientes» guarda las últimas 16 de este navegador.
+  const EMOJIS = [
+    ['Caras', '😊 😀 😁 😂 🤣 😅 😉 😍 🥰 😘 😎 🤗 🤩 😇 🙂 🙃 😌 🤔 🤭 😮 😯 😢 😭 😔 😕 😬 🙄 😴 🥳 😱 😤 😡'],
+    ['Manos', '👍 👌 🙏 👏 🙌 👋 🤝 ✌️ 🤞 💪 👉 👇 ☝️ 👆 👈 ✋'],
+    ['Corazones y festejo', '❤️ 🧡 💛 💚 💙 🤍 🖤 💖 💯 ✨ ⭐ 🌟 🔥 🎉 🎊 🎁'],
+    ['Muebles y entrega', '🛋️ 🪑 🛏️ 🏠 🏡 🚚 📦 📍 🗓️ ⏰ 📏 📐 🧵 🎨 🔧 🧰'],
+    ['Pagos y avisos', '💳 💵 💰 🧾 🏷️ 🛒 ✅ ☑️ ❌ ⚠️ ❗ ❓ 📞 📲 💬 📸 🎥 👀'],
+  ];
+  const emoRecientes = () => { try { return JSON.parse(localStorage.getItem('cardian_wa_emo') || '[]'); } catch (e) { return []; } };
+  const emoUsada = e => { try { localStorage.setItem('cardian_wa_emo', JSON.stringify([e, ...emoRecientes().filter(x => x !== e)].slice(0, 16))); } catch (x) {} };
+  document.addEventListener('mousedown', e => { const b = document.querySelector('#waEmo'); if (b && !b.hidden && !e.target.closest('#waEmo, #waEmoBtn')) b.hidden = true; });
+  const waOcupado = () => !!GRAB.estado || !!(document.querySelector('#waEmo') && !document.querySelector('#waEmo').hidden) || [...document.querySelectorAll('.wa-msg audio, .wa-msg video')].some(a => !a.paused);
   const mmss = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const grabMs = () => GRAB.ms + (GRAB.estado === 'grabando' ? Date.now() - GRAB.desde : 0);
   const grabMime = () => ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -1778,8 +1789,9 @@
         ${lead && S.leads.find(x => x.id === lead.id) ? `<div class="wa-seg"><span>Seguimiento</span>${segHtml(S.leads.find(x => x.id === lead.id), true)}<button type="button" class="com-b" data-com="${lead.id}" title="Anotar qué pasó y poner un recordatorio">💬 Comentar</button>${recHtml(S.leads.find(x => x.id === lead.id))}</div>` : ''}
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
+        <div class="wa-emo" id="waEmo" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
-        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><div class="wa-caja"><textarea id="waTxt" rows="1" spellcheck="true" lang="es-MX" autocapitalize="sentences" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="wa-orto" id="waOrto" title="Corregir ortografía (F7)" aria-label="Corregir ortografía" ${estado !== 'connected' ? 'disabled' : ''}>Abc<b>✓</b></button></div><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
+        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><div class="wa-caja"><button type="button" class="wa-emo-b" id="waEmoBtn" title="Caritas y emojis" aria-label="Caritas y emojis" ${estado !== 'connected' ? 'disabled' : ''}>😊</button><textarea id="waTxt" rows="1" spellcheck="true" lang="es-MX" autocapitalize="sentences" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="wa-orto" id="waOrto" title="Corregir ortografía (F7)" aria-label="Corregir ortografía" ${estado !== 'connected' ? 'disabled' : ''}>Abc<b>✓</b></button></div><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
       </div>`;
     }
 
@@ -1841,9 +1853,25 @@
       ta.oninput = () => { alto(); micOEnviar(); S.wa.borrador[jidAct] = ta.value; const m = ta.value.match(/^\/(\S*)$/); if (m) rrAbrir(m[1]); else if (S.wa.rr !== null && !$('#waRR').hidden && ta.value.startsWith('/') === false && S.wa.rr.desdeBarra) rrCerrar(); };
       ta.onkeydown = e => {
         if (!$('#waRR').hidden && S.wa.rr && S.wa.rr.desdeBarra && (e.key === 'Enter' || e.key === 'Tab')) { const p = $('#waRR [data-rr]'); if (p) { e.preventDefault(); p.click(); return; } }
-        if (e.key === 'Escape') { rrCerrar(); return; }
+        if (e.key === 'Escape') { rrCerrar(); $('#waEmo').hidden = true; return; }
         if (e.key === 'F7') { e.preventDefault(); $('#waOrto').click(); return; }
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+      };
+      // Caritas: se insertan donde está el cursor (Ctrl+Z las quita) y el cuadro sigue abierto para poner varias.
+      const emoBox = $('#waEmo');
+      $('#waEmoBtn').onclick = () => {
+        if (!emoBox.hidden) { emoBox.hidden = true; ta.focus(); return; }
+        rrCerrar();
+        const rec = emoRecientes();
+        emoBox.innerHTML = (rec.length ? [['Recientes', rec.join(' ')]] : []).concat(EMOJIS).map(([t, l]) => `<div class="emo-t">${t}</div><div class="emo-g">${l.split(' ').map(x => `<button type="button" data-emo="${x}">${x}</button>`).join('')}</div>`).join('');
+        emoBox.hidden = false; ta.focus();
+      };
+      emoBox.onmousedown = e => e.preventDefault(); // que la caja de texto no pierda el cursor
+      emoBox.onclick = e => {
+        const b = e.target.closest('[data-emo]'); if (!b) return;
+        ta.focus();
+        if (!document.execCommand('insertText', false, b.dataset.emo)) { ta.setRangeText(b.dataset.emo, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
+        emoUsada(b.dataset.emo);
       };
       // Corrector ortográfico: manda el texto a /api/ortografia y lo reemplaza en la caja.
       // Se escribe con insertText para que Ctrl+Z regrese al texto original.

@@ -273,9 +273,21 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 /* Si el chat queda angosto (laptop con la lista abierta), el botón de video muestra solo el ícono para dejarle espacio a la caja. */
 .wa-input{container-type:inline-size}
 @container (max-width:560px){#waVid{padding:0 10px}#waVid .vid-txt{display:none}}
+/* Caja angosta (pantallas chicas o panel lateral): botones compactos y el Abc✓ se esconde (F7 sigue corrigiendo) */
+@container (max-width:460px){.wa-input .wa-clip,.wa-input #waVid{min-width:36px;width:36px;padding:0;font-size:16px}.wa-input .wa-orto{display:none}.wa-input .wa-caja textarea{padding-right:10px;padding-left:38px}.wa-input .wa-emo-b{left:4px}.wa-input #waEnv,.wa-input #waMic{min-width:0;padding:0 12px;letter-spacing:0}}
 .wa-input .wa-caja textarea{flex:1;width:100%;padding-right:50px}
 .wa-input .wa-orto{position:absolute;right:6px;bottom:6px;height:28px;padding:0 7px;border:0;border-radius:6px;background:#f0f2f5;font-weight:700;font-size:11.5px;line-height:28px;font-family:inherit;color:#3b4a54;cursor:pointer;letter-spacing:-.2px}
 .wa-input .wa-orto:hover{background:#e3e7ea}
+/* Caritas: botón 😊 dentro de la caja y cuadro para elegir */
+.wa-input .wa-emo-b{position:absolute;left:6px;bottom:6px;width:30px;height:28px;border:0;border-radius:6px;background:transparent;font-size:19px;line-height:28px;padding:0;cursor:pointer}
+.wa-input .wa-emo-b:hover{background:#f0f2f5}
+.wa-input .wa-emo-b:disabled{opacity:.4;cursor:default}
+.wa-input .wa-caja textarea{padding-left:42px}
+.wa-emo{position:absolute;left:12px;bottom:64px;width:min(372px,calc(100% - 24px));max-height:min(340px,60%);overflow-y:auto;background:#fff;border:1px solid #e1e4e8;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.18);z-index:6;padding:4px 10px 10px}
+.wa-emo .emo-t{font-size:11px;font-weight:600;color:#667781;text-transform:uppercase;letter-spacing:.06em;margin:10px 2px 4px}
+.wa-emo .emo-g{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+.wa-emo .emo-g button{border:0;background:none;font-size:22px;height:38px;border-radius:8px;cursor:pointer;padding:0;line-height:38px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.wa-emo .emo-g button:hover{background:#f0f2f5}
 .wa-input .wa-orto b{color:#1fa855;font-weight:800}
 .wa-input .wa-orto:disabled{opacity:.4;cursor:default}
 .wa-input .wa-orto.cargando{opacity:.5;cursor:progress}
