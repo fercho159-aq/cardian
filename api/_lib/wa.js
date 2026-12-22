@@ -61,7 +61,10 @@ async function cuentas() { return llamar('/api/accounts'); }
 async function miCuenta() {
   const lista = await cuentas();
   const mias = lista.filter(c => telDeJid(c.phone) === TELEFONO);
-  const cuenta = mias.find(c => c.status === 'connected') || mias[0] || lista.find(c => String(c.account) === ACCOUNT) || null;
+  // Si el servidor aún no sabe el teléfono (recién vinculada), se busca por el nombre «Cardian…» y al final por WA_ACCOUNT_ID.
+  const porNombre = lista.filter(c => /cardian/i.test(c.label || ''));
+  const cuenta = mias.find(c => c.status === 'connected') || mias[0]
+    || porNombre.find(c => c.status === 'connected') || lista.find(c => String(c.account) === ACCOUNT) || porNombre[0] || null;
   recordada = cuenta ? { id: String(cuenta.account), hasta: Date.now() + 60 * 1000 } : null;
   return cuenta;
 }
@@ -134,8 +137,10 @@ async function media(jid, msgId, rango) {
 }
 
 // De un jid de WhatsApp a 10 dígitos mexicanos (quita @s.whatsapp.net / @c.us, 52, 521).
+// El número de la cuenta vinculada puede venir con el dispositivo pegado («5213347662784:12@s.whatsapp.net»):
+// sin quitar «:12» quedarían 15 dígitos y el sistema no reconocería la cuenta de Cardian al volver a vincularla.
 function telDeJid(jid) {
-  const s = String(jid || '').split('@')[0].replace(/\D/g, '');
+  const s = String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
   let d = s;
   if (d.startsWith('521') && d.length === 13) d = d.slice(3);
   else if (d.startsWith('52') && d.length === 12) d = d.slice(2);

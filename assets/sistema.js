@@ -1735,7 +1735,7 @@
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
-        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><textarea id="waTxt" rows="1" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
+        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><textarea id="waTxt" rows="1" spellcheck="true" lang="es-MX" autocapitalize="sentences" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="btn wa-clip wa-orto" id="waOrto" title="Corregir ortografía (F7)" aria-label="Corregir ortografía" ${estado !== 'connected' ? 'disabled' : ''}>Abc<b>✓</b></button><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
       </div>`;
     }
 
@@ -1809,7 +1809,27 @@
       ta.onkeydown = e => {
         if (!$('#waRR').hidden && S.wa.rr && S.wa.rr.desdeBarra && (e.key === 'Enter' || e.key === 'Tab')) { const p = $('#waRR [data-rr]'); if (p) { e.preventDefault(); p.click(); return; } }
         if (e.key === 'Escape') { rrCerrar(); return; }
+        if (e.key === 'F7') { e.preventDefault(); $('#waOrto').click(); return; }
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+      };
+      // Corrector ortográfico: manda el texto a /api/ortografia y lo reemplaza en la caja.
+      // Se escribe con insertText para que Ctrl+Z regrese al texto original.
+      $('#waOrto').onclick = async () => {
+        const b = $('#waOrto'); const texto = ta.value;
+        if (!texto.trim()) { toast('Escribe primero el mensaje'); ta.focus(); return; }
+        if (b.dataset.ocupado) return;
+        b.dataset.ocupado = '1'; b.classList.add('cargando');
+        try {
+          const r = await api('/api/ortografia', { texto });
+          if (ta.value !== texto) return; // lo cambiaron mientras revisaba: no se pisa
+          if (!r.cambios || !r.cambios.length) { toast('Sin faltas de ortografía ✓'); return; }
+          ta.focus(); ta.select();
+          if (!document.execCommand || !document.execCommand('insertText', false, r.texto)) ta.value = r.texto;
+          ta.oninput();
+          const lista = r.cambios.slice(0, 6).map(c => `${c.antes.trim()} → ${c.despues.trim()}`).join(' · ');
+          toast(`Corregí ${r.cambios.length}: ${lista}${r.cambios.length > 6 ? '…' : ''}  (Ctrl+Z para deshacer)`, 8000);
+        } catch (x) { toast(x.message || 'No se pudo revisar la ortografía'); }
+        finally { delete b.dataset.ocupado; b.classList.remove('cargando'); }
       };
       const ax = $('#waAdjX'); if (ax) ax.onclick = () => { delete S.wa.adjunto[jidAct]; vistaWhatsApp(); };
       $('#waRap').onclick = () => { if ($('#waRR').hidden) rrAbrir('', false); else rrCerrar(); };
