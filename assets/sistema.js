@@ -1711,6 +1711,9 @@
 
   function vistaWhatsApp() {
     if (grabActiva() && $('#waGrab')) return; // hay una nota de voz en curso: redibujar la perdería
+    // La vista se redibuja sola cada pocos segundos: se guarda dónde iba cada scroll para no regresarlo arriba.
+    const pL = $('#waList'), pM = $('#waMsgs');
+    const antes = { lista: pL ? pL.scrollTop : 0, msgs: pM ? pM.scrollTop : null, abajo: !pM || pM.scrollHeight - pM.scrollTop - pM.clientHeight < 80, jid: S.wa.pintadoJid, pagina: window.scrollY };
     const huellaMs = l => l.length + '|' + ((l[l.length - 1] || {}).id || ''); S.wa.pintado = huellaMs(S.wa.mensajes || []);
     const estado = S.wa.account && S.wa.account.estado;
     if (!S.wa.waEnabled) {
@@ -1846,8 +1849,12 @@
     const rf = $('#waRefresh'); if (rf) rf.onclick = async () => { await Promise.all([waCargarChats(), waSync()]); vistaWhatsApp(); };
     const bk = $('#waBack'); if (bk) bk.onclick = () => { if (grabActiva()) return toast('Primero envía o borra la nota de voz que estás grabando.'); S.wa.activo = null; clearInterval(waTimers.msgs); vistaWhatsApp(); };
 
-    // Scroll al final de los mensajes
-    const ml = $('#waMsgs'); if (ml) ml.scrollTop = ml.scrollHeight;
+    // Scroll: la lista de chats se queda donde ibas; los mensajes bajan al final si estabas abajo o cambiaste de chat,
+    // y si estabas leyendo mensajes viejos se quedan donde ibas.
+    const wl = $('#waList'); if (wl && antes.lista) wl.scrollTop = antes.lista;
+    const ml = $('#waMsgs'); if (ml) ml.scrollTop = antes.jid === S.wa.activo && !antes.abajo && antes.msgs !== null ? antes.msgs : ml.scrollHeight;
+    S.wa.pintadoJid = S.wa.activo;
+    if (antes.pagina && window.scrollY !== antes.pagina) window.scrollTo(0, antes.pagina);
     $$('.wa-msg audio, .wa-msg video').forEach(a => { a.onerror = () => { const d = document.createElement('a'); d.href = a.dataset.dl; d.className = 'wa-dl'; d.textContent = 'No se pudo reproducir aquí · Descargar'; a.replaceWith(d); }; a.onplay = () => $$('.wa-msg audio, .wa-msg video').forEach(o => { if (o !== a) o.pause(); }); });
     $$('.wa-foto').forEach(b => {
       b.onclick = () => { if (b.classList.contains('falla')) { b.classList.remove('falla'); b.innerHTML = '<img alt="Foto del chat">'; const i = b.firstChild; i.onerror = falla; i.src = b.dataset.foto + '&r=' + Date.now(); return; } const l = $$('.wa-foto:not(.falla)'); waVisor(l.map(x => x.dataset.foto), l.indexOf(b)); };
