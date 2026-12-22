@@ -168,6 +168,8 @@
   // Una venta cuenta como venta cuando ya tiene al menos un pago; las demás viven en «Sin pago».
   const conPago = v => pagado(v) > 0;
   const sinPago = v => !conPago(v) && v.estado !== 'cancelado';
+  // Lead que dejó nombre y WhatsApp en la página de pago del sitio y no llegó a hacer pedido (si lo hizo, su pedido ya sale en «Sin pago»).
+  const alPagoSinPedido = l => !!l.pago && !l.pago.folio && !leadCerrado(l);
   const METODO_N = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', 'mercado-pago': 'Mercado Pago', 'mercado-libre': 'Mercado Libre', deposito: 'Depósito', otro: 'Otro' };
   const pagoCon = v => [...new Set((v.pagos || []).map(p => (METODO_N[p.metodo] || p.metodo) + (p.metodo === 'mercado-pago' && p.ref ? ' · ' + p.ref : '')))].join(', ');
   // Lead sin teléfono (chat de WhatsApp con id interno): el botón abre su chat dentro del sistema.
@@ -261,7 +263,7 @@
   function ruta() { return (location.hash.replace('#/', '') || 'hoy').split('?')[0]; }
   function shell(contenido, titulo, sub, acciones) {
     const leadsNuevos = S.leads.filter(l => l.estado === 'nuevo').length + S.leads.filter(l => recMio(l) && recToca(recDe(l))).length;   // nuevos + recordatorios que ya tocan
-    const pendientes = S.ventas.filter(sinPago).length;
+    const pendientes = S.ventas.filter(sinPago).length + S.leads.filter(alPagoSinPedido).length;
     const waNoLeidos = (S.wa && S.wa.chats || []).reduce((s, c) => s + (veTodo() || (c.lead && c.lead.vendedorId === S.yo.id) ? (c.noLeidos || 0) : 0), 0);
     const menu = sup()
       ? [['muebles', 'Muebles'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']]
@@ -1065,23 +1067,33 @@
     const f = S.filtros.sp || (S.filtros.sp = { q: '', desc: false });
     const lista = S.ventas.filter(v => pagado(v) === 0 && (f.desc ? v.estado === 'cancelado' : v.estado !== 'cancelado'))
       .filter(v => !f.q || (v.folio + ' ' + v.cliente.nombre + ' ' + v.cliente.tel).toLowerCase().includes(f.q.toLowerCase()));
+    const alPago = f.desc ? [] : S.leads.filter(alPagoSinPedido)
+      .filter(l => !f.q || ((l.nombre || '') + ' ' + (l.tel || '') + ' ' + (l.pago.carrito || '')).toLowerCase().includes(f.q.toLowerCase()))
+      .sort((a, b) => new Date(b.pago.cuando) - new Date(a.pago.cuando));
+    // Quienes llegaron a la página de pago del sitio, dejaron nombre y WhatsApp y no le dieron «Pagar».
+    const alPagoHtml = alPago.length ? `<h2 style="margin:28px 0 4px">🛒 Llegaron al pago y no hicieron pedido</h2><p class="note" style="margin:0 0 12px">Dejaron su nombre y WhatsApp en la página de pago del sitio pero no le dieron «Pagar». Escríbeles para ayudarles a terminar su compra.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Cuándo</th><th>Cliente</th><th>Lo que llevaba</th>${admin() ? '<th>Vendedor</th>' : ''}<th class="num">Total</th><th></th></tr></thead><tbody>
+        ${alPago.map(l => `<tr data-lead="${l.id}" style="cursor:pointer"><td><b>${hace(l.pago.cuando)}</b><small>${badge(l.estado, ESTADO_L)}</small></td><td>${esc(l.nombre || 'Sin nombre')}<small>${l.tel || ''}</small></td><td>${esc((l.pago.carrito || l.producto || '').split(' · Total')[0])}</td>${admin() ? `<td>${l.vendedorId ? esc(nombreU(l.vendedorId)) : '<b style="color:var(--warn)">Sin asignar</b>'}</td>` : ''}<td class="num">${l.pago.total ? fmt(l.pago.total) : '—'}</td>
+          <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}">Escribirle</a><button class="btn sm" data-verlead="${l.id}">Ver lead</button></div></td></tr>`).join('')}
+      </tbody></table></div>` : '';
     const msg = v => `Hola ${(v.cliente.nombre || '').split(' ')[0]}, te escribo de Cardian Muebles. Vi que tu pedido ${v.folio} (${v.lineas.map(l => l.nombre).join(', ')}) por ${fmt(v.total)} quedó pendiente de pago. ¿Te ayudo a terminarlo o tienes alguna duda?`;
     shell(`
       <div class="filters">
         <input class="input buscar" id="spq" placeholder="Buscar folio, cliente, teléfono…" value="${esc(f.q)}">
         <label class="chk" style="margin:0"><input type="checkbox" id="spd" ${f.desc ? 'checked' : ''}> Ver descartados</label>
-        <span class="note">${lista.length} pedido${lista.length === 1 ? '' : 's'} · ${fmt(lista.reduce((s, v) => s + v.total, 0))}</span>
+        <span class="note">${lista.length} pedido${lista.length === 1 ? '' : 's'} · ${fmt(lista.reduce((s, v) => s + v.total, 0))}${alPago.length ? ` · ${alPago.length} ${alPago.length === 1 ? 'llegó' : 'llegaron'} al pago sin pedido` : ''}</span>
       </div>
       <div class="table-wrap">${lista.length ? `<table class="table"><thead><tr><th>Folio</th><th>Cliente</th><th>Artículos</th><th>Origen</th>${admin() ? '<th>Vendedor</th>' : ''}<th class="num">Total</th><th></th></tr></thead><tbody>
         ${lista.map(v => `<tr data-sp="${v.folio}"><td><b>${v.folio}</b><small>${hace(v.creado)}</small></td><td>${esc(v.cliente.nombre)}<small>${v.cliente.tel}</small></td><td>${v.lineas.map(l => `${l.qty} × ${esc(l.nombre)}${l.colorNombre ? ' · ' + esc(l.colorNombre) : ''}`).join('<br>')}</td><td><span class="badge origen">${ORIGEN[v.origen] || v.origen}</span></td>${admin() ? celdaVend(v) : ''}<td class="num">${fmt(v.total)}</td>
           <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${v.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(v.cliente.tel, msg(v))}">Escribirle</a>` : ''}<button class="btn sm" data-ver="${v.folio}">Ver / cobrar</button>${f.desc ? `<button class="btn sm" data-rec="${v.folio}">Recuperar</button>` : `<button class="btn sm" data-desc="${v.folio}">Descartar</button>`}</div></td></tr>`).join('')}
-      </tbody></table>` : `<div class="empty">${f.desc ? 'No hay pedidos descartados.' : 'No hay pedidos sin pago. 🎉'}</div>`}</div>`,
+      </tbody></table>` : `<div class="empty">${f.desc ? 'No hay pedidos descartados.' : 'No hay pedidos sin pago. 🎉'}</div>`}</div>${alPagoHtml}`,
       'Sin pago', 'Pedidos que aún no pagan. No cuentan en ventas; en cuanto registras un pago pasan a Ventas.',
       `<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button>`);
     enlazarComunes();
     const q = $('#spq'); q.oninput = () => { f.q = q.value; vistaSinPago(); const i = $('#spq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
     $('#spd').onchange = () => { f.desc = $('#spd').checked; vistaSinPago(); };
     $$('[data-ver]').forEach(b => b.onclick = () => detalleVenta(b.dataset.ver));
+    $$('[data-verlead]').forEach(b => b.onclick = () => detalleLead(b.dataset.verlead));
     const cambiar = async (folio, estado, txt) => { try { await api('/api/datos?c=ventas', { accion: 'estado', folio, estado }); toast(txt); await cargar(); vistaSinPago(); } catch (e) { toast(e.message); } };
     $$('[data-desc]').forEach(b => b.onclick = () => { if (confirm('¿Descartar el pedido ' + b.dataset.desc + '? Se marca como cancelado y sale de esta lista.')) cambiar(b.dataset.desc, 'cancelado', 'Pedido descartado'); });
     $$('[data-rec]').forEach(b => b.onclick = () => cambiar(b.dataset.rec, 'pendiente', 'Pedido recuperado'));
