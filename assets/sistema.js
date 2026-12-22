@@ -1890,8 +1890,8 @@
       const clip = $('#waClip'), fi = $('#waFile');
       if (clip && fi) {
         clip.onclick = () => fi.click();
-        fi.onchange = async () => {
-          const file = fi.files[0]; fi.value = ''; if (!file || !S.wa.activo) return;
+        const mandarArchivo = async file => {
+          if (!file || !S.wa.activo || clip.disabled) return;
           const pie = ta.value.trim();
           if (!confirm(`¿Mandar «${file.name}» (${(file.size / 1048576).toFixed(1)} MB)${pie ? ' con el texto escrito como pie' : ''}?`)) return;
           clip.disabled = true; toast('Enviando ' + file.name + '…');
@@ -1900,6 +1900,16 @@
           clip.disabled = false;
           await Promise.all([waCargarMensajes(S.wa.activo), waCargarChats()]); vistaWhatsApp();
         };
+        fi.onchange = () => { const file = fi.files[0]; fi.value = ''; mandarArchivo(file); };
+        // Pegar una imagen (Ctrl+V, captura de pantalla o imagen copiada) en la caja la manda igual que con 📎.
+        ta.addEventListener('paste', e => {
+          const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.kind === 'file' && /^image\//.test(i.type));
+          const f = it && it.getAsFile(); if (!f) return;
+          e.preventDefault();
+          const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '');
+          const hora = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }).replace(/\D/g, '');
+          mandarArchivo(new File([f], `Imagen ${hora}.${ext}`, { type: f.type }));
+        });
       }
     }
 

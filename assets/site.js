@@ -265,5 +265,43 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(avisar, 600)); else setTimeout(avisar, 600);
     }
   } catch (e) { /* sin URLSearchParams */ }
-  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, metaIds, articulo, cuponPendiente, reveal, wa, WA_SVG, reduceMotion };
+
+  // Carrito por liga: quien navega el sitio (un asesor, por ejemplo) copia la liga de su carrito y quien la abre
+  // ve esos mismos muebles —color y cantidad— ya en su carrito, con la misma entrega.
+  // Forma: /carrito?muebles=sala-vasili~grisPlata~2,mesa-x~~1&envio=8  (envio: número de estado en D.states, o «b» = recoger en bodega)
+  function ligaCarrito() {
+    const m = getCart().map(l => [l.id, l.tapiz || '', l.qty, l.mech ? encodeURIComponent(l.mech) : ''].join('~').replace(/~+$/, '')).join(',');
+    const o = getOrder(), i = D.states.indexOf(o.state);
+    return location.origin + '/carrito?muebles=' + m + (o.delivery === 'store' ? '&envio=b' : i >= 0 ? '&envio=' + i : '');
+  }
+  async function copiarLigaCarrito() {
+    const url = ligaCarrito();
+    // En el celular abre el menú de compartir (WhatsApp, copiar…); en la computadora la copia directo.
+    if (navigator.share && window.matchMedia && matchMedia('(pointer:coarse)').matches) {
+      try { await navigator.share({ title: 'Carrito · Cardian Muebles', text: 'Te comparto el carrito de Cardian Muebles:', url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    let ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+      try { const t = document.createElement('textarea'); t.value = url; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) {}
+    }
+    toast(ok ? '🔗 Liga copiada: quien la abra verá este carrito' : 'No se pudo copiar la liga');
+  }
+  try {
+    const q = new URLSearchParams(location.search), m = q.get('muebles');
+    if (m !== null) {
+      const lineas = limpiarCarrito(m.split(',').slice(0, 30).map(s => { const [id, tapiz, qty, mech] = s.split('~'); return { id, tapiz, qty, mech }; }));
+      if (lineas.length) {
+        try { localStorage.setItem(CK, JSON.stringify(lineas)); } catch (e) {}
+        const e = q.get('envio'), st = D.states[parseInt(e, 10)];
+        if (e === 'b') setOrder({ ...getOrder(), delivery: 'store' }); else if (st) setOrder({ ...getOrder(), delivery: 'ship', state: st });
+        const n = lineas.reduce((s, l) => s + l.qty, 0);
+        const avisar = () => { renderCartCount(); toast('🛒 Te compartieron este carrito: ' + n + (n === 1 ? ' pieza' : ' piezas')); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(avisar, 600)); else setTimeout(avisar, 600);
+      }
+      q.delete('muebles'); q.delete('envio');
+      history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    }
+  } catch (e) { /* sin URLSearchParams */ }
+  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, metaIds, articulo, cuponPendiente, ligaCarrito, copiarLigaCarrito, reveal, wa, WA_SVG, reduceMotion };
 })();
