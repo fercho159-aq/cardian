@@ -1071,11 +1071,13 @@
       .filter(l => !f.q || ((l.nombre || '') + ' ' + (l.tel || '') + ' ' + (l.pago.carrito || '')).toLowerCase().includes(f.q.toLowerCase()))
       .sort((a, b) => new Date(b.pago.cuando) - new Date(a.pago.cuando));
     // Quienes llegaron a la página de pago del sitio, dejaron nombre y WhatsApp y no le dieron «Pagar».
-    const alPagoHtml = alPago.length ? `<h2 style="margin:28px 0 4px">🛒 Llegaron al pago y no hicieron pedido</h2><p class="note" style="margin:0 0 12px">Dejaron su nombre y WhatsApp en la página de pago del sitio pero no le dieron «Pagar». Escríbeles para ayudarles a terminar su compra.</p>
+    const alPagoCab = `<h2 style="margin:28px 0 4px">🛒 Llegaron al pago y no hicieron pedido</h2><p class="note" style="margin:0 0 12px">Dejaron su nombre y WhatsApp en la página de pago del sitio pero no le dieron «Pagar». Escríbeles para ayudarles a terminar su compra.</p>`;
+    // La sección se ve siempre (menos en descartados) para que quede claro que existe aunque todavía no haya nadie.
+    const alPagoHtml = f.desc ? '' : alPagoCab + (alPago.length ? `
       <div class="table-wrap"><table class="table"><thead><tr><th>Cuándo</th><th>Cliente</th><th>Lo que llevaba</th>${admin() ? '<th>Vendedor</th>' : ''}<th class="num">Total</th><th></th></tr></thead><tbody>
         ${alPago.map(l => `<tr data-lead="${l.id}" style="cursor:pointer"><td><b>${hace(l.pago.cuando)}</b><small>${badge(l.estado, ESTADO_L)}</small></td><td>${esc(l.nombre || 'Sin nombre')}<small>${l.tel || ''}</small></td><td>${esc((l.pago.carrito || l.producto || '').split(' · Total')[0])}</td>${admin() ? `<td>${l.vendedorId ? esc(nombreU(l.vendedorId)) : '<b style="color:var(--warn)">Sin asignar</b>'}</td>` : ''}<td class="num">${l.pago.total ? fmt(l.pago.total) : '—'}</td>
           <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}">Escribirle</a><button class="btn sm" data-verlead="${l.id}">Ver lead</button></div></td></tr>`).join('')}
-      </tbody></table></div>` : '';
+      </tbody></table></div>` : `<div class="table-wrap"><div class="empty">${f.q ? 'Nadie coincide con la búsqueda.' : 'Todavía nadie. Se guardan desde el 22 de diciembre a las 11 a.m.: en cuanto un cliente escriba su nombre y WhatsApp en la página de pago y no pague, aparece aquí.'}</div></div>`);
     const msg = v => `Hola ${(v.cliente.nombre || '').split(' ')[0]}, te escribo de Cardian Muebles. Vi que tu pedido ${v.folio} (${v.lineas.map(l => l.nombre).join(', ')}) por ${fmt(v.total)} quedó pendiente de pago. ¿Te ayudo a terminarlo o tienes alguna duda?`;
     shell(`
       <div class="filters">
