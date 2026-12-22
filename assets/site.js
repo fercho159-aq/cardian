@@ -92,6 +92,9 @@
 
   /* ---------- envío ---------- */
   // zoneOf devuelve el grupo del estado con la tarifa y el tránsito propios de ese estado
+  // Código postal → estado: en México los dos primeros dígitos del C.P. determinan el estado.
+  const ESTADO_CP = [[0, 16, 'Ciudad de México'], [20, 20, 'Aguascalientes'], [21, 22, 'Baja California'], [23, 23, 'Baja California Sur'], [24, 24, 'Campeche'], [25, 27, 'Coahuila'], [28, 28, 'Colima'], [29, 30, 'Chiapas'], [31, 33, 'Chihuahua'], [34, 35, 'Durango'], [36, 38, 'Guanajuato'], [39, 41, 'Guerrero'], [42, 43, 'Hidalgo'], [44, 49, 'Jalisco'], [50, 57, 'Estado de México'], [58, 61, 'Michoacán'], [62, 62, 'Morelos'], [63, 63, 'Nayarit'], [64, 67, 'Nuevo León'], [68, 71, 'Oaxaca'], [72, 75, 'Puebla'], [76, 76, 'Querétaro'], [77, 77, 'Quintana Roo'], [78, 79, 'San Luis Potosí'], [80, 82, 'Sinaloa'], [83, 85, 'Sonora'], [86, 86, 'Tabasco'], [87, 89, 'Tamaulipas'], [90, 90, 'Tlaxcala'], [91, 96, 'Veracruz'], [97, 97, 'Yucatán'], [98, 99, 'Zacatecas']];
+  const estadoDeCP = cp => { const v = String(cp || '').replace(/\D/g, ''); if (v.length !== 5) return null; const n = +v.slice(0, 2), m = ESTADO_CP.find(([a, b]) => n >= a && n <= b); return m && D.states.includes(m[2]) ? m[2] : null; };
   const zoneOf = st => { const g = D.zones.find(z => z.states.includes(st)); return g ? { ...g, state: st, cost: D.rates[st], days: D.transit[st] } : null; };
   function shipping(state, items) {
     // items: [{factor, qty}] · tarifa base del estado × factor; la pieza mayor paga completo, las demás 60 %
@@ -303,5 +306,5 @@
       history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
     }
   } catch (e) { /* sin URLSearchParams */ }
-  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, metaIds, articulo, cuponPendiente, ligaCarrito, copiarLigaCarrito, reveal, wa, WA_SVG, reduceMotion };
+  window.Cardian = { $, $$, fmt, fmt2, byId, catOf, stockLabel, stockClass, unitPrice, card, zoneOf, estadoDeCP, shipping, getCart, setCart, cartCount, addToCart, cartLines, subtotal, getOrder, setOrder, toast, medir, metaIds, articulo, cuponPendiente, ligaCarrito, copiarLigaCarrito, reveal, wa, WA_SVG, reduceMotion };
 })();

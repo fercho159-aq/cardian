@@ -65,6 +65,7 @@
   .volume{margin-top:10px;font-size:12.5px;color:var(--muted)}
   .volume a{color:var(--gold-deep)}
   .cta{display:grid;gap:10px;margin-top:22px}
+  .cp-estado{display:grid;grid-template-columns:minmax(110px,.8fr) 1.4fr;gap:10px;align-items:end}
   #buyNow{animation:glowGold 2.8s ease-out infinite}
   .assure{margin-top:20px}
   .fits{margin-top:22px;border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--surface)}
@@ -125,7 +126,7 @@
   $('#moreLink').href = '/' + cat.id;
   C.medir('view_item', { currency: 'MXN', value: p.price || 0, items: [C.articulo(p)] });
 
-  const st = { tapiz: (p.defaultColor && (p.tapiz || []).includes(p.defaultColor)) ? p.defaultColor : (p.tapiz || [])[0] || null, mech: (p.mech || [{ name: null }])[0].name, qty: 1, delivery: 'ship', state: 'Ciudad de México' };
+  const st = { tapiz: (p.defaultColor && (p.tapiz || []).includes(p.defaultColor)) ? p.defaultColor : (p.tapiz || [])[0] || null, mech: (p.mech || [{ name: null }])[0].name, qty: 1, delivery: 'ship', state: (D.states.includes(C.getOrder().state) && C.getOrder().state) || 'Ciudad de México', cp: C.getOrder().cp || '' };
   // Foto por color: la foto original es la del color por defecto; los demás colores usan la variante recoloreada
   const colorSrc = key => (p.varImgs && key && key !== p.defaultColor) ? `/img/var/${p.id}-${key}.jpg` : '/' + p.imgs[0];
   const isMedida = p.stock === 'medida' || p.quote;
@@ -155,7 +156,7 @@
       <div class="opt field"><div class="lbl"><span>Cantidad</span></div><div class="qty"><button type="button" id="qMinus" aria-label="Menos">−</button><output id="qty">1</output><button type="button" id="qPlus" aria-label="Más">+</button></div><div class="volume" id="volume">¿Necesitas 10 o más? <a href="/proyectos?modelo=${p.id}">Cotiza por volumen →</a></div></div>
       <div class="delivery">
         <div class="seg" role="group" aria-label="Forma de entrega"><button type="button" id="segShip" aria-pressed="true">Envío a domicilio</button><button type="button" id="segStore" aria-pressed="false">Recoger en bodega</button></div>
-        <div class="body" id="shipBody"><div class="field"><label for="state">Calcular envío por estado</label><select id="state" class="input">${stateOpts}</select></div>
+        <div class="body" id="shipBody"><div class="cp-estado"><div class="field"><label for="pcp">Tu código postal</label><input id="pcp" class="input" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="Ej. 72000"></div><div class="field"><label for="state">o elige tu estado</label><select id="state" class="input">${stateOpts}</select></div></div>
           <div class="ship-result"><div><span id="shipZone"></span><small id="shipDays"></small></div><div class="cost num" id="shipCost"></div></div>
           <div class="note" style="margin-top:10px">Tarifa por zona y tamaño del mueble (${p.bultos} bulto${p.bultos > 1 ? 's' : ''}, factor ${p.factor}). Incluye maniobra hasta planta baja, armado y retiro del empaque. <a href="/envios" style="color:var(--gold-deep)">Cómo calculamos el envío</a></div></div>
         <div class="body" id="storeBody" hidden><b style="font-weight:500">Recoger en bodega, sin costo de envío</b><br><span style="font-size:14px">Te confirmamos por WhatsApp el punto de entrega, el horario y la fecha para recogerlo.</span><div class="note" style="margin-top:8px">Necesitas vehículo con espacio para ${p.bultos} bulto${p.bultos > 1 ? 's' : ''}. Si prefieres, te lo llevamos armado a tu casa.</div></div>
@@ -235,12 +236,15 @@
     $('#qPlus').onclick = () => { st.qty = Math.min(20, st.qty + 1); render(); };
     $('#segShip').onclick = () => { st.delivery = 'ship'; render(); };
     $('#segStore').onclick = () => { st.delivery = 'store'; render(); };
-    $('#state').value = st.state; $('#state').onchange = e => { st.state = e.target.value; render(); };
+    $('#state').value = st.state; $('#state').onchange = e => { st.state = e.target.value; st.cp = ''; $('#pcp').value = ''; render(); };
+    // El código postal elige el estado y se guarda para no volver a pedirlo al pagar.
+    $('#pcp').value = st.cp || '';
+    $('#pcp').oninput = e => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); e.target.value = v; if (v.length !== 5) return; const est = C.estadoDeCP(v); if (!est) { C.toast('No encontramos ese código postal'); return; } st.cp = v; st.state = est; $('#state').value = est; C.setOrder({ ...C.getOrder(), state: est, cp: v }); render(); };
     const add = () => { C.addToCart(p.id, { tapiz: st.tapiz, mech: st.mech }, st.qty); C.toast(st.qty + ' × ' + p.name + ' en tu carrito'); };
     $('#addCart').onclick = () => { add(); $('#ligaCarrito').hidden = false; $('#addCart').textContent = 'Agregado al carrito'; setTimeout(() => $('#addCart').textContent = 'Agregar al carrito', 1600); };
     // La liga lleva el carrito y la entrega elegida aquí (estado o recoger en bodega).
     $('#copiarLiga').onclick = () => { C.setOrder({ ...C.getOrder(), delivery: st.delivery, state: st.state }); C.copiarLigaCarrito(); };
-    const buy = () => { add(); C.setOrder({ delivery: st.delivery, state: st.state }); location.href = '/checkout'; };
+    const buy = () => { add(); C.setOrder({ delivery: st.delivery, state: st.state, cp: st.cp || '' }); location.href = '/checkout'; };
     $('#buyNow').onclick = buy; if ($('#buyNow2')) $('#buyNow2').onclick = buy;
   }
   if ($('#fitBtn')) $('#fitBtn').onclick = () => { const w = +$('#wall').value; const r = $('#fitRes'); if (!w) { r.textContent = 'Escribe el largo de tu pared en centímetros.'; r.className = 'res'; return; } const need = p.dims.largo + 10; if (w >= need) { r.textContent = `Cabe con ${w - need} cm de sobra (dejamos 5 cm de cada lado).`; r.className = 'res ok'; } else { r.textContent = `Te faltan ${need - w} cm. Mira un modelo más corto o pídelo a medida por WhatsApp.`; r.className = 'res bad'; } };

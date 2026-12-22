@@ -98,12 +98,13 @@
   </div>
 </section>
 
-<section class="section band-soft">
+<section class="section band-soft" id="calculadora">
   <div class="wrap">
-    <div class="section-head reveal"><div><div class="eyebrow">Calculadora</div><h2>¿Cuánto pagarías de envío?</h2><p>Elige tu estado y el tipo de mueble. El resultado es el mismo que verás en el carrito.</p></div></div>
+    <div class="section-head reveal"><div><div class="eyebrow">Calculadora</div><h2>¿Cuánto pagarías de envío?</h2><p>Escribe tu código postal y el tipo de mueble. El resultado es el mismo que verás en el carrito.</p></div></div>
     <form class="calc reveal" id="calcForm" novalidate>
       <div class="fields">
-        <div class="field full"><label for="cState">Estado de entrega</label><select class="input" id="cState"></select></div>
+        <div class="field"><label for="cCp">Código postal de entrega</label><input class="input" id="cCp" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="Ej. 72000"></div>
+        <div class="field"><label for="cState">Estado (se llena solo)</label><select class="input" id="cState"></select></div>
         <div class="field"><label for="cCat">Tipo de mueble</label><select class="input" id="cCat">
           <option value="1.0">Sala</option><option value="0.8">Comedor</option><option value="1.3">Cocina</option><option value="1.2">Recámara</option>
         </select></div>
@@ -113,7 +114,7 @@
       <div class="result" id="calcRes" aria-live="polite">
         <div class="zone">Tu zona</div>
         <div class="big">—</div>
-        <p>Elige un estado para ver el costo y el tiempo de entrega.</p>
+        <p>Escribe tu código postal para ver el costo y el tiempo de entrega.</p>
       </div>
     </form>
   </div>
@@ -265,12 +266,17 @@
   function calc(e) {
     if (e) e.preventDefault();
     const st = sel.value; const factor = parseFloat($('#cCat').value); const qty = Math.min(20, Math.max(1, parseInt($('#cQty').value, 10) || 1));
-    if (!st) { res.innerHTML = '<div class="zone">Tu zona</div><div class="big">—</div><p>Elige un estado para ver el costo y el tiempo de entrega.</p>'; return; }
+    if (!st) { res.innerHTML = '<div class="zone">Tu zona</div><div class="big">—</div><p>Escribe tu código postal para ver el costo y el tiempo de entrega.</p>'; return; }
     const r = shipping(st, [{ factor, qty }]); const z = r.zone || zoneOf(st);
     const n = names[$('#cCat').value]; const what = `${qty} ${qty > 1 ? n[1] : n[0]}`;
     const extra = qty > 1 && r.cost > 0 ? ' La primera pieza paga completo y las demás el 60 %.' : '';
     res.innerHTML = `<div class="zone">${z.name}</div><div class="big">${r.cost === 0 ? 'Gratis' : fmt(r.cost) + '<small>MXN</small>'}</div><p>Envío de ${what} a ${st}. Tránsito estimado de ${z.days} para piezas terminadas; en piezas sobre pedido se suman los días de fabricación.${extra}</p>`;
   }
+  // Con el código postal se elige el estado solo; ?cp=72000 en la liga lo deja escrito.
+  const cpIn = $('#cCp');
+  const porCP = () => { const v = cpIn.value.replace(/\D/g, '').slice(0, 5); cpIn.value = v; if (v.length !== 5) return; const st = window.Cardian.estadoDeCP(v); if (st) { sel.value = st; calc(); } else res.innerHTML = '<div class="zone">Código postal</div><div class="big">—</div><p>No encontramos ese código postal. Revísalo o elige tu estado.</p>'; };
+  cpIn.addEventListener('input', porCP);
+  const cpLiga = new URLSearchParams(location.search).get('cp'); if (cpLiga) { cpIn.value = cpLiga; porCP(); }
   $('#calcForm').addEventListener('submit', calc);
   sel.addEventListener('change', calc); $('#cCat').addEventListener('change', calc); $('#cQty').addEventListener('input', calc);
 
