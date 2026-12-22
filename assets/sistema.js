@@ -101,7 +101,7 @@
   }, true);
   // Lo que se manda desde el chat marca la palomita al momento (el servidor hace lo mismo al guardar).
   function segLocal(jid, pasos) {
-    const c = (S.wa.chats || []).find(x => x.jid === jid); const l = c && c.lead && S.leads.find(x => x.id === c.lead.id); if (!l) return;
+    const c = (S.wa.chats || []).find(x => x.jid === jid) || (S.wa.nuevo && S.wa.nuevo.jid === jid ? S.wa.nuevo : null); const l = c && c.lead && S.leads.find(x => x.id === c.lead.id); if (!l) return;
     l.seg = l.seg || {}; pasos.forEach(k => { if (!l.seg[k]) l.seg[k] = { cuando: new Date().toISOString(), quien: S.yo.nombre, auto: true }; });
     if (l.estado === 'nuevo') l.estado = 'contactado';
   }
@@ -1186,7 +1186,7 @@
       const as = $('#asig'); if (as) as.onchange = async () => { try { await api('/api/datos?c=leads', { accion: 'asignar', id, vendedorId: as.value }); toast('Reasignado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       const cv = $('#convertir'); if (cv) cv.onclick = () => formVenta(l);
       const vv = $('#verVenta'); if (vv) vv.onclick = () => detalleVenta(l.ventaFolio);
-      const ac = $('#abrirChat'); if (ac) ac.onclick = () => { cerrarModal(); const jid = l.waJid || ('52' + l.tel + '@s.whatsapp.net'); location.hash = '#/whatsapp?chat=' + encodeURIComponent(jid); };
+      const ac = $('#abrirChat'); if (ac) ac.onclick = () => { cerrarModal(); waAbrirLead(l); };
       const elL = $('#elimL'); if (elL) elL.onclick = async () => { if (!confirm('¿Eliminar este lead para siempre? Úsalo solo con leads de prueba.')) return; try { await api('/api/datos?c=leads', { accion: 'eliminar', id }); cerrarModal(); toast('Lead eliminado'); await cargar(); render(); } catch (e) { toast(e.message); } };
       $('#editL').onclick = () => { const m2 = modal('Editar lead', `<div class="fields"><div class="field"><label>Nombre</label><input class="input" id="eN" value="${esc(l.nombre)}"></div><div class="field"><label>WhatsApp</label><input class="input" id="eT" value="${l.tel}"></div><div class="field full"><label>Interés</label><input class="input" id="eP" value="${esc(l.producto)}"></div><div class="field full"><label>Mensaje</label><input class="input" id="eM" value="${esc(l.mensaje)}"></div></div>`, `<button class="btn primary sm" id="okE">Guardar</button>`);
         $('#okE').onclick = async () => { try { await api('/api/datos?c=leads', { accion: 'editar', id, nombre: $('#eN').value, tel: $('#eT').value, producto: $('#eP').value, mensaje: $('#eM').value }); m2.cerrar(); await cargar(); detalleLead(id); } catch (e) { toast(e.message); } }; };
@@ -1357,8 +1357,34 @@
   async function waCargarMensajes(jid) {
     try {
       const d = await api('/api/wa-messages?jid=' + encodeURIComponent(jid));
+      if (S.wa.activo && S.wa.activo !== jid) return; // ya se cambió de chat: no pintar los mensajes de otro
       S.wa.mensajes = d.mensajes || [];
     } catch (e) { /* silencio */ }
+  }
+  // Abre un chat de la bandeja: lo marca activo, carga sus mensajes y los revisa cada 6 s.
+  async function waAbrir(jid) {
+    S.wa.activo = jid; S.wa.mensajes = [];
+    if (ruta() === 'whatsapp') vistaWhatsApp();
+    await waCargarMensajes(jid);
+    if (ruta() === 'whatsapp' && S.wa.activo === jid) vistaWhatsApp();
+    clearInterval(waTimers.msgs);
+    waTimers.msgs = setInterval(async () => {
+      if (ruta() !== 'whatsapp' || !S.wa.activo) { clearInterval(waTimers.msgs); return; }
+      await waCargarMensajes(S.wa.activo);
+      const esc2 = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
+      const l = S.wa.mensajes || []; if (l.length + '|' + ((l[l.length - 1] || {}).id || '') !== S.wa.pintado && !esc2 && !waOcupado()) vistaWhatsApp();
+    }, 6000);
+  }
+  // De un jid a 10 dígitos (52… / 521… / con «:dispositivo»). Los @lid no traen teléfono.
+  const waTelJid = j => { if (/@lid$/.test(j || '')) return ''; let d = String(j || '').split('@')[0].split(':')[0].replace(/\D/g, ''); if (d.startsWith('521') && d.length === 13) d = d.slice(3); else if (d.startsWith('52') && d.length === 12) d = d.slice(2); return d.length === 10 ? d : ''; };
+  // «Abrir chat en el sistema» desde la ficha del lead. WhatsApp guarda el chat con su propio formato (521…, @lid),
+  // así que se busca el chat real por lead y por teléfono; si el cliente todavía no tiene chat, se abre uno nuevo para escribirle.
+  function waAbrirLead(l) {
+    const c = (S.wa.chats || []).find(x => (l.waJid && x.jid === l.waJid) || (x.lead && x.lead.id === l.id) || (l.tel && x.tel10 === l.tel));
+    const jid = c ? c.jid : (l.waJid || (l.tel ? '52' + l.tel + '@s.whatsapp.net' : ''));
+    if (!jid) return toast('Este lead no tiene número de WhatsApp');
+    S.wa.nuevo = { jid, nombre: l.nombre || l.tel, tel10: l.tel || '', nuevo: true, lead: { id: l.id, estado: l.estado, vendedorId: l.vendedorId, origen: l.origen, producto: l.producto || '' } };
+    location.hash = '#/whatsapp?chat=' + encodeURIComponent(jid);
   }
   async function waEnviar(jid, texto) {
     try {
@@ -1546,8 +1572,8 @@
     box.innerHTML = `<div class="rr-top">${desdeBarra ? '' : '<input id="rrBusca" placeholder="Buscar respuesta…" autocomplete="off">'}<span>⚡ Respuestas rápidas</span><button type="button" class="btn sm" id="rrNueva">+ Nueva</button><button type="button" class="btn sm" id="rrAdmin">Administrar</button></div>
       <div class="rr-lista">${lista.length ? lista.map(r => `<button type="button" data-rr="${r.id}"><b>${esc(r.titulo)}</b>${r.atajo ? `<code>/${esc(r.atajo)}</code>` : ''}${r.adjunto ? '<i title="Lleva archivo">📎</i>' : ''}${r.alcance === 'personal' ? '<em>mía</em>' : ''}<small>${esc((r.texto || r.adjunto && r.adjunto.nombre || '').slice(0, 110))}</small></button>`).join('') : '<div class="note" style="padding:10px 12px">No hay respuestas con ese nombre. Crea una con «+ Nueva».</div>'}</div>`;
     box.hidden = false;
-    const chat = (S.wa.chats || []).find(c => c.jid === S.wa.activo);
-    $$('[data-rr]', box).forEach(b => b.onclick = () => {
+    const chat = (S.wa.chats || []).find(c => c.jid === S.wa.activo) || (S.wa.nuevo && S.wa.nuevo.jid === S.wa.activo ? S.wa.nuevo : null);
+    $('[data-rr]', box).forEach(b => b.onclick = () => {
       const r = S.respuestas.find(x => x.id === b.dataset.rr); const ta = $('#waTxt');
       ta.value = rrTexto(r, chat); S.wa.borrador[S.wa.activo] = ta.value;
       if (r.adjunto) S.wa.adjunto[S.wa.activo] = r.adjunto; else delete S.wa.adjunto[S.wa.activo];
@@ -1678,7 +1704,16 @@
     });
 
     const activeJid = S.wa.activo;
-    const active = activeJid ? S.wa.chats.find(c => c.jid === activeJid) : null;
+    let active = activeJid ? S.wa.chats.find(c => c.jid === activeJid) : null;
+    // Chat pedido desde la ficha del lead que no está en la lista con ese jid: se busca el real por lead o teléfono
+    // (WhatsApp lo guarda como 521… o @lid). Si aún no existe, se muestra como chat nuevo para escribirle primero.
+    if (activeJid && !active) {
+      const n = S.wa.nuevo && S.wa.nuevo.jid === activeJid ? S.wa.nuevo : null;
+      const tel = n ? n.tel10 : waTelJid(activeJid);
+      const real = S.wa.chats.find(c => (n && c.lead && c.lead.id === n.lead.id) || (tel && c.tel10 === tel));
+      if (real) { S.wa.nuevo = null; waAbrir(real.jid); return; }
+      if (n) active = n;
+    }
 
     const itemHtml = c => {
       const lead = c.lead;
@@ -1718,7 +1753,7 @@
         const txt = m.tipo && m.id ? waArchivo(active.jid, m) : esc(m.texto || '');
         hilo += `<div class="wa-msg ${quien}"${st}>${sender}${txt}<span class="meta">${m.hora ? new Date(m.hora * 1000).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>`;
       });
-      if (!hilo) hilo = `<div class="wa-msgs-vacio">Sin mensajes en este chat</div>`;
+      if (!hilo) hilo = `<div class="wa-msgs-vacio">${active.nuevo ? `Todavía no hay mensajes con ${esc(active.nombre || 'este cliente')} aquí. Escríbele abajo y le llega a su WhatsApp ${esc(active.tel10 || '')}.` : 'Sin mensajes en este chat'}</div>`;
 
       const asignarSel = veTodo() ? `<select class="input" id="waAsig" title="Asignar a vendedor"><option value="">— Sin vendedor —</option>${S.usuarios.filter(u => u.activo).map(u => `<option value="${u.id}" ${lead && lead.vendedorId === u.id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select>` : '';
       const estadoSel = lead ? `<select class="input" id="waEst" title="Estado del lead">${Object.entries(ESTADO_L).map(([k, t]) => `<option value="${k}" ${lead.estado === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '';
@@ -1735,7 +1770,7 @@
         <div class="wa-msgs" id="waMsgs">${hilo}</div>
         <div class="wa-rr" id="waRR" hidden></div>
         ${S.wa.adjunto[active.jid] ? `<div class="wa-adj"><span>📎 <b>${esc(S.wa.adjunto[active.jid].nombre)}</b> · se envía junto con el mensaje</span><button type="button" id="waAdjX" title="Quitar el archivo">×</button></div>` : ''}
-        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><textarea id="waTxt" rows="1" spellcheck="true" lang="es-MX" autocapitalize="sentences" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="btn wa-clip wa-orto" id="waOrto" title="Corregir ortografía (F7)" aria-label="Corregir ortografía" ${estado !== 'connected' ? 'disabled' : ''}>Abc<b>✓</b></button><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
+        <form class="wa-input" id="waForm"><button type="button" class="btn wa-clip" id="waRap" title="Respuestas rápidas (o escribe / en la caja)" ${estado !== 'connected' ? 'disabled' : ''}>⚡</button><input type="file" id="waFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,image/*,video/*,audio/*"><button type="button" class="btn wa-clip" id="waClip" title="Adjuntar documento, foto o video" ${estado !== 'connected' ? 'disabled' : ''}>📎</button><button type="button" class="btn wa-clip" id="waVid" title="Enviar al cliente un video de ayuda: cómo comprar, OXXO, tarjeta, cupón o envíos" ${estado !== 'connected' ? 'disabled' : ''}>🎬<span class="vid-txt"> Enviar video</span></button><div class="wa-caja"><textarea id="waTxt" rows="1" spellcheck="true" lang="es-MX" autocapitalize="sentences" placeholder="Escribe un mensaje… (o / para respuestas rápidas)" ${estado !== 'connected' ? 'disabled title="La cuenta de WhatsApp no está conectada"' : ''}></textarea><button type="button" class="wa-orto" id="waOrto" title="Corregir ortografía (F7)" aria-label="Corregir ortografía" ${estado !== 'connected' ? 'disabled' : ''}>Abc<b>✓</b></button></div><button type="button" class="btn wa wa-mic" id="waMic" title="Grabar nota de voz" aria-label="Grabar nota de voz" ${estado !== 'connected' ? 'disabled' : ''}>${ICO_MIC}</button><button class="btn wa" type="submit" id="waEnv" ${estado !== 'connected' ? 'disabled' : ''}>Enviar</button></form>
       </div>`;
     }
 
@@ -1769,20 +1804,9 @@
     const fv = $('#waFv'); if (fv) fv.onchange = () => { S.wa.fVend = fv.value; vistaWhatsApp(); };
     const sl = $('[data-sinleads]'); if (sl) sl.onclick = () => { S.wa.sinLeads = !S.wa.sinLeads; vistaWhatsApp(); };
     const vj = $('[data-viejos]'); if (vj) vj.onclick = () => { S.wa.verViejos = !S.wa.verViejos; vistaWhatsApp(); };
-    $$('[data-jid]').forEach(el => el.onclick = async () => {
+    $$('[data-jid]').forEach(el => el.onclick = () => {
       if (grabActiva()) return toast('Primero envía o borra la nota de voz que estás grabando.');
-      S.wa.activo = el.dataset.jid; S.wa.mensajes = [];
-      vistaWhatsApp();
-      await waCargarMensajes(S.wa.activo);
-      vistaWhatsApp();
-      // Polling del chat activo cada 6s
-      clearInterval(waTimers.msgs);
-      waTimers.msgs = setInterval(async () => {
-        if (ruta() !== 'whatsapp' || !S.wa.activo) { clearInterval(waTimers.msgs); return; }
-        await waCargarMensajes(S.wa.activo);
-        const esc2 = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
-        const l = S.wa.mensajes || []; if (l.length + '|' + ((l[l.length - 1] || {}).id || '') !== S.wa.pintado && !esc2 && !waOcupado()) vistaWhatsApp();
-      }, 6000);
+      waAbrir(el.dataset.jid); // marca el chat, carga mensajes y los revisa cada 6 s
     });
     const rf = $('#waRefresh'); if (rf) rf.onclick = async () => { await Promise.all([waCargarChats(), waSync()]); vistaWhatsApp(); };
     const bk = $('#waBack'); if (bk) bk.onclick = () => { if (grabActiva()) return toast('Primero envía o borra la nota de voz que estás grabando.'); S.wa.activo = null; clearInterval(waTimers.msgs); vistaWhatsApp(); };
@@ -1916,7 +1940,7 @@
     if (r === 'whatsapp' && !S.wa._cargado) { S.wa._cargado = true; waCargarChats().then(() => { if (ruta() === 'whatsapp') vistaWhatsApp(); }); waSync(); }
     (vistas[r] || vistaHoy)();
     const m = location.hash.match(/venta=([\w-]+)/); if (m) { detalleVenta(m[1]); history.replaceState(null, '', '#/' + r); }
-    const mw = location.hash.match(/chat=([^&]+)/); if (mw) { S.wa.activo = decodeURIComponent(mw[1]); history.replaceState(null, '', '#/whatsapp'); if (ruta() === 'whatsapp') { waCargarMensajes(S.wa.activo).then(() => vistaWhatsApp()); } }
+    const mw = location.hash.match(/chat=([^&]+)/); if (mw) { const j = decodeURIComponent(mw[1]); history.replaceState(null, '', '#/whatsapp'); if (ruta() === 'whatsapp') waAbrir(j); else S.wa.activo = j; }
   }
   window.addEventListener('hashchange', render);
   (async () => {
