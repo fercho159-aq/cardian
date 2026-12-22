@@ -156,6 +156,7 @@
     if (!o.phone && lead.tel) o.phone = String(lead.tel).replace(/\D/g, '').slice(-10);
     $('#panel').innerHTML = `<div class="panel"><h2>Tus datos</h2>
       <div class="grid2">${inp('name', 'Nombre', { attrs: 'autocomplete="name" autocapitalize="words"' })}${inp('phone', 'WhatsApp (10 dígitos)', { attrs: 'type="tel" inputmode="numeric" autocomplete="tel"' })}</div>
+      <p class="mini">Lo usamos para confirmar tu pedido. Si algo te detiene, un asesor te escribe por WhatsApp para ayudarte.</p>
       <h2 style="margin-top:22px">Entrega</h2>
       <div class="opts">
         <button type="button" class="opt" data-d="ship" aria-pressed="${o.delivery === 'ship'}"><span class="radio"></span><span><span class="t">Envío a domicilio</span><br><span class="d">Con armado y retiro del empaque</span></span><span class="b">Gratis en CDMX y EdoMex</span></button>
@@ -185,6 +186,24 @@
       if (m && D.states.includes(m[2]) && o.state !== m[2]) { o.state = m[2]; $('#state').value = m[2]; save(); summary(); recupon(); C.toast('Estado: ' + m[2]); }
     });
     $('#phone').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10); });
+    // Si deja nombre y WhatsApp pero no termina de pagar, queda como lead en el sistema para que un asesor le escriba.
+    // Se avisa una vez por número (al salir del campo, a los pocos segundos de dejar de escribir o al irse de la página).
+    let pagando = false, avisando = null; // al darle «Pagar» ya no se avisa: el pedido toma su lugar
+    const avisarPago = () => {
+      if (pagando) return;
+      const nombre = $('#name').value.trim(), tel = $('#phone').value.replace(/\D/g, '');
+      if (nombre.length < 3 || tel.length !== 10) return;
+      try { if (sessionStorage.getItem('cardian_pago_aviso') === tel) return; sessionStorage.setItem('cardian_pago_aviso', tel); } catch (e) {}
+      const c = calc();
+      const carrito = lines.map(l => l.qty + ' × ' + l.p.name + (l.tapiz && D.TAPIZ[l.tapiz] ? ' (' + D.TAPIZ[l.tapiz].name + ')' : '')).join(', ')
+        + ' · ' + (o.delivery === 'store' ? 'Recoger en bodega' : 'Envío a ' + o.state) + ' · Total ' + fmt(c.total);
+      avisando = fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ paso: 'pago', nombre, tel, producto: lines[0].p.name, carrito, total: c.total }) }).catch(() => {});
+    };
+    let tAviso; const programar = () => { clearTimeout(tAviso); tAviso = setTimeout(avisarPago, 4000); };
+    ['name', 'phone'].forEach(k => { $('#' + k).addEventListener('input', programar); $('#' + k).addEventListener('change', avisarPago); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') avisarPago(); });
+    programar(); // por si ya venían llenos (pidió informes antes o regresó al pago)
     // Cupón: el servidor dice si sirve y de cuánto es el descuento con los precios de hoy.
     const cupMsg = () => { const el = $('#cupMsg'); if (!el) return; el.innerHTML = o.cupon ? '<span style="color:#1c7a43">✓ Cupón <b>' + o.cupon.codigo + '</b> aplicado' + (o.cupon.descuento ? ': −' + fmt(o.cupon.descuento) + ' (' + o.cupon.etiqueta + ')' : '') + '</span>' + (o.cupon.aviso ? '<br><span style="color:var(--muted)">' + o.cupon.aviso + '</span>' : '') + ' · <a href="#" id="cupQuitar" style="color:var(--muted)">Quitar</a>' : ''; const q = $('#cupQuitar'); if (q) q.onclick = e => { e.preventDefault(); o.cupon = null; $('#cupIn').value = ''; save(); summary(); cupMsg(); }; };
     const aplicarCupon = async silencioso => {
@@ -215,6 +234,9 @@
       save();
       if (!ok) { C.toast('Revisa los campos marcados'); return; }
       const btn = $('#confirm'); btn.disabled = true; btn.textContent = 'Abriendo Mercado Pago…';
+      // Si el aviso de «llegó al pago» va en camino, se espera (máx. 2.5 s) para que el pedido quede con el mismo vendedor.
+      pagando = true; clearTimeout(tAviso);
+      if (avisando) await Promise.race([avisando, new Promise(r => setTimeout(r, 2500))]);
       // El pedido se registra en el sistema de Cardian; el servidor recalcula el precio con la lista oficial.
       let srv = null, rechazo = '';
       try {
@@ -228,7 +250,7 @@
         const j = await r.json(); if (r.ok) srv = j; else if (r.status >= 400 && r.status < 500) rechazo = j.error || 'No se pudo registrar el pedido'; else C.toast(j.error || 'No se pudo registrar el pedido');
       } catch (e) {}
       // El sistema rechazó el pedido (cupón vencido, producto que ya no está, datos incompletos): no se sigue al pago.
-      if (rechazo) { C.toast(rechazo); btn.disabled = false; btn.textContent = 'Pagar con Mercado Pago'; if (/cup[oó]n/i.test(rechazo)) { o.cupon = null; save(); summary(); const mm = $('#cupMsg'); if (mm) mm.innerHTML = '<span style="color:#b4322b">' + rechazo.replace(/</g, '&lt;') + '</span>'; } return; }
+      if (rechazo) { pagando = false; C.toast(rechazo); btn.disabled = false; btn.textContent = 'Pagar con Mercado Pago'; if (/cup[oó]n/i.test(rechazo)) { o.cupon = null; save(); summary(); const mm = $('#cupMsg'); if (mm) mm.innerHTML = '<span style="color:#b4322b">' + rechazo.replace(/</g, '&lt;') + '</span>'; } return; }
       // Si el sistema no responde, el pedido sigue con un folio provisional para no frenar al cliente.
       if (!srv) srv = { folio: 'CM-' + String(Math.floor(100000 + Math.random() * 899999)), k: null, provisional: true };
       const done = { ...o, num: srv.folio, k: srv.k, mpUrl: srv.mpUrl || null, mpError: srv.mpError || null, lines: lines.map(l => ({ id: l.id, name: l.p.name, qty: l.qty, unit: l.unit, tapiz: l.tapiz ? D.TAPIZ[l.tapiz].name : '', mech: l.mech || '' })), totals: calc(), when: new Date().toISOString() };

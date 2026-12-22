@@ -56,13 +56,22 @@ module.exports = seguro(async (req, res) => {
     if (ev.descuento > 0) { cupon = { codigo: cup.codigo, descuento: ev.descuento, etiqueta: CU.etiqueta(cup) }; envio.descuento = ev.descuento; }
   }
   const folio = await M.folioNuevo();
-  // el pedido del sitio también se reparte al azar para que un vendedor le dé seguimiento
-  const vend = M.elegirVendedor(await A.usuarios());
+  // el pedido del sitio también se reparte al azar para que un vendedor le dé seguimiento;
+  // si el cliente ya dejó sus datos en la página de pago (lead «llegó al pago»), se queda con ese mismo vendedor.
+  const usuarios = await A.usuarios();
+  const telC = tel10(b.cliente.tel);
+  const leadPago = (await store.get('leads', [])).find(l => l.tel === telC && l.pago && !['compro', 'no-compro'].includes(l.estado));
+  const vend = (leadPago && usuarios.find(u => u.id === leadPago.vendedorId && u.activo)) || M.elegirVendedor(usuarios);
   const v = M.nuevaVenta({ folio, origen: 'sitio', vendedorId: vend ? vend.id : null, lineas, envio, cliente: b.cliente, notas: [b.pago ? 'Forma de pago elegida: ' + b.pago : '', b.notas || ''].filter(Boolean).join(' · '), factura: b.factura }, null);
   v.pagoElegido = 'mp';
   v.rastreo = rastreoDe(b, req);
   if (cupon) { v.cupon = cupon; v.historial.push({ cuando: new Date().toISOString(), quien: 'Sitio web', que: 'Cupón ' + cupon.codigo + ': −$' + cupon.descuento.toLocaleString('es-MX') }); }
   await store.actualizar('ventas', l => { l.unshift(v); });
+  if (leadPago) await store.actualizar('leads', l => {
+    const x = l.find(y => y.id === leadPago.id); if (!x) return;
+    x.pago = { ...(x.pago || {}), folio, cuando: new Date().toISOString() };
+    x.historial.push({ cuando: new Date().toISOString(), quien: 'Sitio web', que: 'Hizo su pedido ' + folio + ' por $' + Math.round(v.total).toLocaleString('es-MX') + ' y pasó a Mercado Pago (aún sin pago)' });
+  }).catch(() => {});
   if (cupon) await store.actualizar('cupones', l => { const c = l.find(x => x.codigo === cupon.codigo); if (c) c.pedidos = (c.pedidos || 0) + 1; }).catch(() => {});
   const out = { folio, k: M.llaveTicket(folio), total: v.total, descuento: v.descuento || 0 };
   await require('./_lib/bitacora').anotar('Página web', 'Venta', 'Pedido ' + folio + ' de ' + v.cliente.nombre + ' por $' + Math.round(v.total).toLocaleString('es-MX') + ' (aún sin pago)' + (cupon ? ' · cupón ' + cupon.codigo : '') + ' · vendedor: ' + (vend ? vend.nombre : 'nadie'), folio);

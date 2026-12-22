@@ -1,5 +1,6 @@
 // Público: el sitio registra un contacto (lead) cuando alguien pide informes por WhatsApp.
 // Se asigna al azar a un vendedor activo y se devuelve a qué número abrir el chat.
+// Con { paso: 'pago' } lo manda la página de pago cuando el cliente escribe nombre y WhatsApp (aunque no pague).
 const A = require('./_lib/auth');
 const store = require('./_lib/store');
 const M = require('./_lib/modelo');
@@ -19,6 +20,9 @@ async function manejar(req, res) {
   const usuarios = await A.usuarios();
   const leads = await store.get('leads', []);
   const previo = leads.find(l => l.tel === tel && !['compro', 'no-compro'].includes(l.estado));
+  // Llegó a la página de pago y dejó nombre y WhatsApp, pero (todavía) no le dio «Pagar»: queda como lead
+  // marcado «llegó al pago» para que su vendedor le escriba. Si después hace el pedido, api/pedido.js lo anota aquí.
+  if (b.paso === 'pago') return enPago(res, b, tel, usuarios, leads, previo);
   let lead;
   if (previo) {
     // mismo cliente que vuelve a escribir: se queda con su vendedor y se anota el nuevo interés
@@ -39,4 +43,29 @@ async function manejar(req, res) {
   const negocio = ajustes.waNegocio && tel10(ajustes.waNegocio) ? '52' + tel10(ajustes.waNegocio) : M.D().brand.wa;
   const wa = (!compartido && vend && vend.whatsapp) ? '52' + vend.whatsapp : negocio;
   return ok(res, { id: lead.id, vendedor: vend ? vend.nombre.split(' ')[0] : null, wa });
+}
+
+async function enPago(res, b, tel, usuarios, leads, previo) {
+  const cuando = new Date().toISOString();
+  const carrito = String(b.carrito || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const pago = { cuando, carrito, total: Math.min(5e6, Math.max(0, Math.round(+b.total || 0))) };
+  const producto = String(b.producto || '').slice(0, 80);
+  const que = 'Llegó a la página de pago y no ha pagado' + (carrito ? ' · ' + carrito : '');
+  let lead = previo, nuevo = false;
+  if (previo) {
+    // El mismo carrito en las últimas 6 horas (recargó la página): solo se actualiza la hora, sin repetir el aviso.
+    const repetido = previo.pago && !previo.pago.folio && previo.pago.carrito === carrito && Date.now() - new Date(previo.pago.cuando) < 6 * 3600e3;
+    previo.pago = pago;
+    if (producto) previo.producto = producto;
+    if (repetido) { await store.set('leads', leads); return ok(res, { id: previo.id }); }
+    previo.historial.push({ cuando, quien: 'Sitio web', que });
+  } else {
+    lead = M.nuevoLead({ nombre: b.nombre, tel, producto, mensaje: que, origen: 'sitio' }, M.elegirVendedor(usuarios, '', leads), 'Sitio web');
+    lead.pago = pago;
+    leads.unshift(lead); nuevo = true;
+  }
+  await store.set('leads', leads);
+  const vend = usuarios.find(x => x.id === lead.vendedorId);
+  await require('./_lib/bitacora').anotar('Página web', 'Cliente', 'Llegó al pago sin pagar: ' + (lead.nombre || lead.tel) + (carrito ? ' · ' + carrito : '') + (nuevo ? ' · asignado a ' : ' · lo lleva ') + (vend ? vend.nombre : 'nadie'), lead.id);
+  return ok(res, { id: lead.id });
 }

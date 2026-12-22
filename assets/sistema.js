@@ -297,7 +297,7 @@
     const tareas = [];
     S.leads.filter(l => recDe(l) && recHoy(recDe(l))).sort((a, b) => new Date(a.recordatorio.cuando) - new Date(b.recordatorio.cuando)).slice(0, 8)
       .forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div>${recHtml(l)} <b>${esc(l.nombre || l.tel || 'Sin nombre')}</b><div class="meta">${ultNota(l) ? `<span>Último comentario: «${esc(ultNota(l).texto)}»</span>` : ''}${l.producto ? `<span>Interés: ${esc(l.producto)}</span>` : ''}${admin() ? `<span>${esc(nombreU(l.vendedorId))}</span>` : ''}</div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}" onclick="event.stopPropagation()">WhatsApp</a><button type="button" class="btn sm" data-rech="${l.id}" title="Ya lo hice: quitar el recordatorio">✓ Hecho</button></div></li>`));
-    nuevos.slice(0, 6).forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div><b>${esc(l.nombre || 'Sin nombre')}</b> pidió informes ${l.producto ? 'de ' + esc(l.producto) : ''} <span class="badge origen">${ORIGEN[l.origen]}</span><div class="meta"><span>${hace(l.creado)}</span>${admin() ? `<span>${esc(nombreU(l.vendedorId))}</span>` : ''}</div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}" onclick="event.stopPropagation()">WhatsApp</a></div></li>`));
+    nuevos.slice(0, 6).forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div><b>${esc(l.nombre || 'Sin nombre')}</b> ${pagoQue(l)} <span class="badge origen">${ORIGEN[l.origen]}</span>${pagoTag(l)}<div class="meta"><span>${hace(l.creado)}</span>${admin() ? `<span>${esc(nombreU(l.vendedorId))}</span>` : ''}</div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}" onclick="event.stopPropagation()">WhatsApp</a></div></li>`));
     sitioPend.slice(0, 4).forEach(v => tareas.push(`<li class="lead" data-venta="${v.folio}"><div><b>Pedido ${v.folio}</b> sin pago · ${esc(v.cliente.nombre)} · ${fmt(v.total)}<div class="meta"><span>${hace(v.creado)}</span><span>${v.origen === 'sitio' ? 'Página web · eligió Mercado Pago' : (ORIGEN[v.origen] || v.origen)}</span></div></div><div class="acts">${v.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(v.cliente.tel, `Hola ${esc(v.cliente.nombre.split(' ')[0])}, soy de Cardian Muebles. Recibimos tu pedido ${v.folio} por ${fmt(v.total)}. ¿Te ayudo a completar el pago?`)}" onclick="event.stopPropagation()">WhatsApp</a>` : ''}</div></li>`));
     sinRespuesta.slice(0, 4).forEach(l => tareas.push(`<li class="lead" data-lead="${l.id}"><div><b>${esc(l.nombre || l.tel)}</b> no ha respondido · vuelve a intentar<div class="meta"><span>${hace(l.creado)}</span></div></div><div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, `Hola ${esc((l.nombre || '').split(' ')[0])}, te escribo de Cardian Muebles por si sigues interesado${l.producto ? ' en ' + esc(l.producto) : ''}. ¿Te paso el precio?`)}" onclick="event.stopPropagation()">WhatsApp</a></div></li>`));
     shell(`
@@ -320,7 +320,16 @@
     const av = $('#avisos'); if (av) av.onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Listo: te avisaremos cuando te llegue un lead o toque un recordatorio' : 'No se activaron los avisos'); render(); };
     const rp = $('#repartir'); if (rp) rp.onclick = async e => { e.preventDefault(); const r = await api('/api/datos?c=leads', { accion: 'repartir' }); toast(r.asignados + ' leads asignados'); await cargar(); render(); };
   }
-  const saludoLead = l => `Hola ${esc((l.nombre || '').split(' ')[0])}, soy ${S.yo.nombre.split(' ')[0]} de Cardian Muebles. Vi que pediste informes${l.producto ? ' de ' + l.producto : ''}. ¿Te paso el precio directo y los colores disponibles?`;
+  const saludoLead = l => {
+    const hola = `Hola ${esc((l.nombre || '').split(' ')[0])}, soy ${S.yo.nombre.split(' ')[0]} de Cardian Muebles.`;
+    if (l.pago && l.pago.folio) return `${hola} Vi tu pedido ${l.pago.folio}${l.producto ? ' de ' + l.producto : ''}. ¿Te ayudo con el pago o tienes alguna duda?`;
+    if (l.pago) return `${hola} Vi que estabas por comprar ${l.producto ? 'tu ' + l.producto : 'en nuestra página'}. ¿Te ayudo a terminar tu pedido o tienes alguna duda?`;
+    return `${hola} Vi que pediste informes${l.producto ? ' de ' + l.producto : ''}. ¿Te paso el precio directo y los colores disponibles?`;
+  };
+  // Lead que llegó a la página de pago del sitio y dejó nombre y WhatsApp (api/lead.js, paso «pago»).
+  // Si después hizo el pedido, lleva su folio; el detalle del carrito va en el título.
+  const pagoTag = l => l.pago ? `<span class="badge pago" title="${esc(l.pago.carrito || '')}">🛒 ${l.pago.folio ? 'Pedido ' + esc(l.pago.folio) + ' sin pago' : 'Llegó al pago'}</span>` : '';
+  const pagoQue = l => l.pago ? (l.pago.folio ? `hizo el pedido ${esc(l.pago.folio)}${l.producto ? ' de ' + esc(l.producto) : ''} y no ha pagado` : `iba a comprar${l.producto ? ' ' + esc(l.producto) : ''} y no pagó`) : `pidió informes ${l.producto ? 'de ' + esc(l.producto) : ''}`;
   // Captura rápida: quien ve un chat nuevo en el WhatsApp Business pega el número aquí y el sistema
   // lo asigna al azar parejo. Si el número ya es lead de alguien, avisa a quién le toca.
   function rapidaHtml() {
@@ -1103,7 +1112,7 @@
       ${segResumen}
       ${veTodo() && sinV ? `<div class="aviso">${sinV} lead${sinV > 1 ? 's' : ''} sin vendedor asignado. <a href="#" id="repartir">Repartir al azar entre los vendedores activos</a></div>` : ''}
       <div class="lead-list">${lista.length ? lista.map(l => `<div class="lead" data-lead="${l.id}">
-        <div><b>${esc(l.nombre || 'Sin nombre')}</b> · ${l.tel} ${badge(l.estado, ESTADO_L)} <span class="badge origen">${ORIGEN[l.origen] || l.origen}</span>
+        <div><b>${esc(l.nombre || 'Sin nombre')}</b> · ${l.tel} ${badge(l.estado, ESTADO_L)} <span class="badge origen">${ORIGEN[l.origen] || l.origen}</span>${pagoTag(l)}
           <div class="meta">${l.producto ? `<span>Interés: ${esc(l.producto)}</span>` : ''}<span>${hace(l.creado)}</span>${veTodo() ? `<span>${l.vendedorId ? esc(nombreU(l.vendedorId)) : '<b style="color:var(--warn)">sin vendedor</b>'}</span>` : ''}${l.sucursal ? `<span>${esc(l.sucursal)}</span>` : ''}${l.notas.length > 1 ? `<span>${l.notas.length} comentarios</span>` : ''}${l.ventaFolio ? `<span>Venta ${l.ventaFolio}</span>` : ''}</div>
           ${l.mensaje ? `<div class="note" style="margin-top:4px">«${esc(l.mensaje)}»</div>` : ''}${l.ultimoMensaje && l.ultimoMensaje.texto !== l.mensaje ? `<div class="note" style="margin-top:2px">Último mensaje ${hace(l.ultimoMensaje.cuando)}: «${esc(l.ultimoMensaje.texto)}»</div>` : ''}${ultNota(l) || recDe(l) ? `<div class="com-linea">${recHtml(l)}${ultNota(l) ? `<span class="com">💬 ${esc(ultNota(l).texto)} <small>· ${esc(ultNota(l).quien)} · ${hace(ultNota(l).cuando)}</small></span>` : ''}</div>` : ''}${segHtml(l)}</div>
         <div class="acts"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLead(l, saludoLead(l))}">WhatsApp</a><button type="button" class="btn sm" data-com="${l.id}" title="Anotar qué pasó y poner un recordatorio">💬 Comentar</button>${recDe(l) && recHoy(recDe(l)) ? `<button type="button" class="btn sm" data-rech="${l.id}" title="Ya lo hice: quitar el recordatorio">✓ Hecho</button>` : ''}</div></div>`).join('') : '<div class="empty">No hay leads con esos filtros.</div>'}</div>`,
@@ -1139,7 +1148,7 @@
       const l = S.leads.find(x => x.id === id); if (!l) return cerrarModal();
       const r = recDe(l);
       $('#dl').innerHTML = `
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${badge(l.estado, ESTADO_L)}<span class="badge origen">${ORIGEN[l.origen] || l.origen}</span><span class="note">${fecha(l.creado)} · ${l.vendedorId ? esc(nombreU(l.vendedorId)) : 'sin vendedor'}${l.sucursal ? ' · ' + esc(l.sucursal) : ''}</span></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${badge(l.estado, ESTADO_L)}<span class="badge origen">${ORIGEN[l.origen] || l.origen}</span>${pagoTag(l)}<span class="note">${fecha(l.creado)} · ${l.vendedorId ? esc(nombreU(l.vendedorId)) : 'sin vendedor'}${l.sucursal ? ' · ' + esc(l.sucursal) : ''}</span></div>
         <div class="two">
           <div>
             <div class="box" style="padding:14px 16px"><b style="font-size:16px">${esc(l.nombre || 'Sin nombre')}</b><div class="note">WhatsApp ${l.tel}${l.producto ? ' · Interés: ' + esc(l.producto) : ''}</div>${l.mensaje ? `<div style="margin-top:6px;font-size:13.5px">«${esc(l.mensaje)}»</div>` : ''}
