@@ -1573,7 +1573,7 @@
       <div class="rr-lista">${lista.length ? lista.map(r => `<button type="button" data-rr="${r.id}"><b>${esc(r.titulo)}</b>${r.atajo ? `<code>/${esc(r.atajo)}</code>` : ''}${r.adjunto ? '<i title="Lleva archivo">📎</i>' : ''}${r.alcance === 'personal' ? '<em>mía</em>' : ''}<small>${esc((r.texto || r.adjunto && r.adjunto.nombre || '').slice(0, 110))}</small></button>`).join('') : '<div class="note" style="padding:10px 12px">No hay respuestas con ese nombre. Crea una con «+ Nueva».</div>'}</div>`;
     box.hidden = false;
     const chat = (S.wa.chats || []).find(c => c.jid === S.wa.activo) || (S.wa.nuevo && S.wa.nuevo.jid === S.wa.activo ? S.wa.nuevo : null);
-    $('[data-rr]', box).forEach(b => b.onclick = () => {
+    $$('[data-rr]', box).forEach(b => b.onclick = () => {
       const r = S.respuestas.find(x => x.id === b.dataset.rr); const ta = $('#waTxt');
       ta.value = rrTexto(r, chat); S.wa.borrador[S.wa.activo] = ta.value;
       if (r.adjunto) S.wa.adjunto[S.wa.activo] = r.adjunto; else delete S.wa.adjunto[S.wa.activo];
