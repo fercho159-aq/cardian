@@ -9,6 +9,10 @@ const { cuerpo, query, ok, error, id, ahora, tel10, seguro } = require('./_lib/h
 const esAdmin = u => u.rol === 'admin';
 // Admin de atención («supervisor»): ve y reparte todos los leads y chats de WhatsApp, pero no ventas, usuarios ni ajustes.
 const veTodo = u => u.rol === 'admin' || u.rol === 'supervisor';
+// Permisos de vendedores que el administrador prende o apaga en Ajustes (apagados mientras no diga «si»):
+// vendCupones (crear cupones), vendDescCot (dar descuento al cotizar) y vendDescPedido (cambiar el descuento de un pedido).
+const PERMISOS_VEND = ['vendCupones', 'vendDescCot', 'vendDescPedido'];
+const permiso = async (u, k) => esAdmin(u) || (u.rol === 'vendedor' && (await store.get('ajustes', {}))[k] === 'si');
 const ROLES = ['admin', 'supervisor', 'vendedor'];
 const rolDe = r => ROLES.includes(r) ? r : 'vendedor';
 // rastreo (IP, navegador y cookies de Meta del pedido web) solo lo usa el servidor para avisar la compra a Meta: no se manda al sistema.
@@ -181,7 +185,8 @@ async function manejar(req, res) {
       return ok(res, { cotizacion: quitada });
     }
     if (b.accion !== 'guardar') return error(res, 400, 'Acción desconocida');
-    let datos; try { datos = cotizacionDe(b); } catch (e) { return error(res, 400, e.message); }
+    // Sin permiso de descuento al cotizar, la cotización se guarda sin descuento.
+    let datos; try { datos = cotizacionDe(await permiso(u, 'vendDescCot') ? b : { ...b, descuento: 0, descValor: 0 }); } catch (e) { return error(res, 400, e.message); }
     let cot = null, nueva = false, ajena = false;
     await store.actualizar('cotizaciones', l => {
       const x = b.id ? l.find(y => y.id === b.id) : null;
@@ -216,8 +221,8 @@ async function manejar(req, res) {
     const extras = (await store.get('modelos', [])).filter(m => m.activo !== false);
     out.catalogo = { productos: M.D().products.map(p => ({ id: p.id, nombre: p.name, precio: p.price || 0, cat: p.cat, tapiz: p.tapiz || [] })), tapiz: M.D().TAPIZ, estados: M.D().states, estadosVenta: M.ESTADOS_VENTA, estadosLead: M.ESTADOS_LEAD, origenes: M.ORIGENES, extras, tienda };
     if (esAdmin(u)) out.catalogo.bitacoraTienda = (await store.get('bitacoraTienda', [])).slice(0, 80);
-    // Cupones: el administrador ve todos; el vendedor, los que él creó.
-    if (esAdmin(u) || u.rol === 'vendedor') out.cupones = (await store.get('cupones', [])).filter(x => esAdmin(u) || x.creadoPorId === u.id).map(x => ({ ...x, estado: CU.estado(x) }));
+    // Cupones: el administrador ve todos; el vendedor, los que él creó (si en Ajustes se le permite manejar cupones).
+    if (await permiso(u, 'vendCupones')) out.cupones = (await store.get('cupones', [])).filter(x => esAdmin(u) || x.creadoPorId === u.id).map(x => ({ ...x, estado: CU.estado(x) }));
     if (c === 'todo' || c === 'respuestas') out.respuestas = (await respuestas()).filter(r => RR.visible(r, u));
     return ok(res, out);
   }
@@ -229,6 +234,8 @@ async function manejar(req, res) {
   if (c === 'ventas') {
     if (ac === 'crear') {
       if (!b.lineas || !b.lineas.length) return error(res, 400, 'Agrega al menos un artículo');
+      // Descuento al cotizar: el vendedor solo lo da si el administrador lo tiene permitido en Ajustes.
+      if (b.envio && +b.envio.descuento > 0 && !(await permiso(u, 'vendDescCot'))) return error(res, 403, 'El descuento lo autoriza el administrador. Quítalo para crear el pedido.');
       // Modelos agregados por el equipo: nombre y precio de la lista (el precio se puede ajustar en la venta).
       const extras = await store.get('modelos', []);
       b.lineas = b.lineas.map(l => { if (!l.id || !String(l.id).startsWith('x-')) return l; const e = extras.find(x => x.id === l.id); return e ? { id: null, extraId: e.id, nombre: e.nombre, unit: +l.unit > 0 ? +l.unit : e.precio, qty: l.qty } : { ...l, id: null }; });
@@ -298,7 +305,8 @@ async function manejar(req, res) {
       if (b.lineas && esAdmin(u)) { const cal = M.calcular(b.lineas, { tipo: v.envio.tipo, estado: v.envio.estado, costo: b.costoEnvio ?? v.costoEnvio, descuento: b.descuento ?? v.descuento }, { iva: !!v.factura || !!v.conIva }); Object.assign(v, { lineas: cal.lineas, sub: cal.sub, costoEnvio: cal.envio, descuento: cal.descuento, iva: cal.iva, total: cal.total }); v.estado = M.estadoPorPago(v); }
       if (b.cliente || b.sucursal !== undefined || b.notas !== undefined || b.envio || b.lineas) hist(v, u.nombre, 'Editó la venta');
     } else if (ac === 'descuento') {
-      // Descuento a mano (el administrador o el vendedor del pedido) mientras no esté pagado completo.
+      // Descuento a mano mientras no esté pagado completo: el administrador, o el vendedor del pedido si en Ajustes se le permite.
+      if (!(await permiso(u, 'vendDescPedido'))) return error(res, 403, 'El descuento de un pedido lo pone el administrador');
       if (v.estado === 'cancelado') return error(res, 400, 'Este pedido está cancelado');
       if (v.cupon) return error(res, 400, 'Este pedido ya usa el cupón ' + v.cupon.codigo + '. No se le puede poner otro descuento.');
       const bruto = (v.sub || 0) + (v.costoEnvio || 0), d = Math.max(0, Math.round(+b.monto || 0)), antes = v.descuento || 0;
@@ -571,6 +579,7 @@ async function manejar(req, res) {
   if (c === 'cupones') {
     // El vendedor crea cupones y solo puede cambiar, pausar o borrar los suyos. El administrador maneja todos.
     if (!esAdmin(u) && u.rol !== 'vendedor') return error(res, 403, 'No tienes permiso para manejar cupones');
+    if (!(await permiso(u, 'vendCupones'))) return error(res, 403, 'Los cupones los maneja el administrador');
     const mio = x => esAdmin(u) || x.creadoPorId === u.id;
     const lista = await store.get('cupones', []);
     if (ac === 'crear' && +b.cantidad > 1) {
@@ -666,6 +675,7 @@ async function manejar(req, res) {
     const cur = await store.get('ajustes', {});
     const permitidos = ['negocio', 'leyendaTicket', 'waNegocio', 'msi', 'numeroCompartido'];
     permitidos.forEach(k => { if (b[k] !== undefined) cur[k] = String(b[k]).slice(0, 300); });
+    PERMISOS_VEND.forEach(k => { if (b[k] !== undefined) cur[k] = b[k] === 'si' ? 'si' : 'no'; });
     await store.set('ajustes', cur);
     return ok(res, { ajustes: cur });
   }

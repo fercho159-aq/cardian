@@ -156,6 +156,8 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizarSiHayVersion(false); });
   const admin = () => S.yo && S.yo.rol === 'admin';
+  // Permisos de vendedores que el administrador prende en Ajustes: vendCupones, vendDescCot (descuento al cotizar) y vendDescPedido.
+  const puede = k => admin() || !!(S.yo && S.yo.rol === 'vendedor' && S.ajustes && S.ajustes[k] === 'si');
   // Admin de atención («supervisor»): solo Muebles, Leads y WhatsApp, pero ve y reparte todos los leads y chats.
   const sup = () => S.yo && S.yo.rol === 'supervisor';
   const veTodo = () => admin() || sup();
@@ -272,7 +274,7 @@
       ? [['muebles', 'Muebles'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']]
       : admin()
       ? [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['sinpago', 'Sin pago', pendientes], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['muebles', 'Muebles'], ['cupones', 'Cupones'], ['vendido', 'Lo vendido'], ['bitacora', 'Bitácora'], ['vendedores', 'Usuarios'], ['tutoriales', 'Tutoriales'], ['ajustes', 'Ajustes']]
-      : [['hoy', 'Hoy'], ['muebles', 'Muebles'], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Mis leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['ventas', 'Mis ventas'], ['vendido', 'Lo que vendí'], ['sinpago', 'Sin pago', pendientes], ['cupones', 'Cupones'], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']];
+      : [['hoy', 'Hoy'], ['muebles', 'Muebles'], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Mis leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['ventas', 'Mis ventas'], ['vendido', 'Lo que vendí'], ['sinpago', 'Sin pago', pendientes], ...(puede('vendCupones') ? [['cupones', 'Cupones']] : []), ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']];
     const r = ruta();
     $('#app').innerHTML = `<div class="shell">
       <nav class="side" id="side"><div class="brand"><img src="/img/logo.png" alt=""><span>Sistema</span></div>
@@ -922,7 +924,7 @@
     const piezas = items.flatMap(i => Array(i.q).fill(+i.factor || 1)).sort((a, b) => b - a).map((f, n) => ({ f, costo: tarifa * f * (n ? 0.6 : 1) }));
     const envCalc = Math.round(piezas.reduce((s, p) => s + p.costo, 0));
     const envio = !dom ? 0 : c.envioManual ? Math.max(0, Math.round(num(c.envio))) : envCalc;
-    const dv = Math.max(0, num(c.desc));
+    const dv = puede('vendDescCot') ? Math.max(0, num(c.desc)) : 0; // sin permiso de descuento, lo capturado no cuenta
     // El % puede ser solo sobre los muebles o sobre todo el pedido (muebles + envío). Como el IVA se saca después del
     // descuento, «sobre todo» baja también el IVA y el total final queda con ese mismo % menos.
     const descTodo = c.descTipo === 'porcentaje' && c.descBase === 'todo', descSobre = descTodo ? sub + envio : sub;
@@ -1060,7 +1062,7 @@
     cliente: { nombre: String(c.nombre || '').trim(), tel: String(c.tel || '').replace(/\D/g, '').slice(-10) }, leadId: c.leadId || null,
     items: k.items.map((i, n) => ({ nombre: String(i.nombre).trim(), color: String(i.color).trim(), unit: i.u, qty: i.q, factor: +i.factor || 1, foto: c.items[n].foto || '' })).filter(i => i.unit > 0),
     entrega: c.entrega, cp: c.cp, estado: c.estado, dir: String(c.dir || '').trim(), envioManual: !!c.envioManual, costoEnvio: k.envio,
-    descTipo: c.descTipo, descBase: k.descTodo ? 'todo' : 'muebles', descValor: Math.max(0, num(c.desc)), descuento: k.desc, iva: !!c.iva, nota: String(c.nota || '').trim(), fecha: c.fecha || ''
+    descTipo: c.descTipo, descBase: k.descTodo ? 'todo' : 'muebles', descValor: k.desc ? Math.max(0, num(c.desc)) : 0, descuento: k.desc, iva: !!c.iva, nota: String(c.nota || '').trim(), fecha: c.fecha || ''
   });
   let cotCola = Promise.resolve(), cotLeidas = 0, cotLeyendo = false, cotDeQuien = null;
   // Guarda (o actualiza) la cotización que se acaba de mandar. No estorba el envío: si falla, solo avisa.
@@ -1161,6 +1163,7 @@
     }
 
     const dom = c.entrega === 'domicilio';
+    const conDesc = puede('vendDescCot'); // el descuento solo se muestra a quien puede darlo
     const seg = (k, ops, val) => `<div class="sel-estado" data-cseg="${k}">${ops.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(val) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     const itemHtml = (it, i) => `<div class="cot-item" data-i="${i}">
         <div class="cot-foto">${it.fotoData || it.foto ? `<img src="${it.fotoData || '/' + esc(it.foto)}" alt="Foto del mueble"><button type="button" class="x" data-qfoto title="Quitar la foto" aria-label="Quitar la foto">×</button>` : `<button type="button" class="cot-sube" data-foto><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2.5"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><span>Subir foto<br>del mueble</span></button>`}<input type="file" accept="image/*" hidden data-file></div>
@@ -1189,16 +1192,16 @@
             </div>` : ''}
             <div class="cot-exp" id="cotExp"></div>
             <div class="fields" style="margin-top:12px"><div class="field"><label>Fecha estimada de entrega (opcional)</label><input class="input" type="date" id="cotFecha" value="${esc(c.fecha || '')}"><span class="note">El cliente la ve en su liga. Después la cambias desde el pedido.</span></div></div></div>
-          <div class="box"><h2>4 · Descuento e IVA</h2><div class="fields">
-            <div class="field"><label>Descuento (opcional)</label><div class="cot-desc"><input class="input" id="cotDesc" type="text" inputmode="decimal" autocomplete="off" value="${esc(c.desc)}" placeholder="0">${seg('descTipo', [['monto', '$'], ['porcentaje', '%']], c.descTipo)}</div>
+          <div class="box"><h2>4 · ${conDesc ? 'Descuento e IVA' : 'IVA'}</h2><div class="fields">
+            ${conDesc ? `<div class="field"><label>Descuento (opcional)</label><div class="cot-desc"><input class="input" id="cotDesc" type="text" inputmode="decimal" autocomplete="off" value="${esc(c.desc)}" placeholder="0">${seg('descTipo', [['monto', '$'], ['porcentaje', '%']], c.descTipo)}</div>
               <div class="cot-base" id="cotBase"${c.descTipo === 'porcentaje' ? '' : ' hidden'}><span>El % se aplica a</span>${seg('descBase', [['muebles', 'Solo los muebles'], ['todo', 'Todo el pedido']], c.descBase === 'todo' ? 'todo' : 'muebles')}</div>
-              <span class="note" id="cotDescNota"></span></div>
+              <span class="note" id="cotDescNota"></span></div>` : ''}
             <div class="field"><label>IVA</label>${seg('iva', [['0', 'Sin IVA'], ['1', 'Con IVA (16 %)']], c.iva ? '1' : '0')}<span class="note">Con IVA se suma el 16 % al total.</span></div>
             <div class="field full"><label>Nota para el cliente (opcional)</label><input class="input" id="cotNota" maxlength="240" value="${esc(c.nota)}" placeholder="Ej. Tiempo de entrega: 15 días hábiles"></div></div></div>
         </div>
         <div class="cot-lado"><div class="box cot-calc" id="cotCalc"></div></div>
       </div><div id="cotGuardadas"></div>${recientes}`,
-      'Cotizar y cobrar', 'Para un mueble que no está en la página o con precio especial: calcula envío, descuento e IVA, y al terminar te da la liga de pago para el cliente.',
+      'Cotizar y cobrar', `Para un mueble que no está en la página o con precio especial: calcula envío${conDesc ? ', descuento' : ''} e IVA, y al terminar te da la liga de pago para el cliente.`,
       `<button type="button" class="btn sm" id="cotLimpiar">Empezar de nuevo</button>`);
 
     const repintar = () => { const y = window.scrollY; cotGuardar(); vistaCotizar(); window.scrollTo(0, y); };
@@ -1244,7 +1247,7 @@
       const pct = Math.min(100, Math.max(0, num(c.desc)));
       const cb = $('#cotBase'); if (cb) cb.hidden = c.descTipo !== 'porcentaje';
       const sinDesc = (k.sub + k.envio) + (c.iva ? Math.round((k.sub + k.envio) * 0.16) : 0); // lo que pagaría sin descuento
-      $('#cotDescNota').textContent = !k.desc ? (c.descTipo === 'porcentaje' ? 'Escribe el % y elige si es solo sobre los muebles o sobre todo el pedido.' : 'En pesos o en %.')
+      const dn = $('#cotDescNota'); if (dn) dn.textContent = !k.desc ? (c.descTipo === 'porcentaje' ? 'Escribe el % y elige si es solo sobre los muebles o sobre todo el pedido.' : 'En pesos o en %.')
         : c.descTipo !== 'porcentaje' ? `Se descuentan ${fmt(k.desc)} del total.`
         : k.descTodo ? `${pct} % de todo el pedido${dom ? ' (muebles + envío)' : ''} = ${fmt(k.desc)}. El total baja ${pct} %: de ${fmt(sinDesc)} a ${fmt(k.total)}.`
         : `${pct} % del precio de los muebles = ${fmt(k.desc)}${dom && k.envio ? '. El envío no lleva descuento.' : ''}`;
@@ -1420,7 +1423,7 @@
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${badge(vv.estado)}<span class="badge origen">${ORIGEN[vv.origen] || vv.origen}</span><span class="note">${fecha(vv.creado)}${vv.sucursal ? ' · ' + esc(vv.sucursal) : ''} · Vendedor: ${esc(nombreU(vv.vendedorId))}${admin() ? ' · Alta: ' + esc(altaDe(vv)) : ''}</span></div>
             <div class="box" style="padding:14px 16px;margin-bottom:12px"><b>${esc(vv.cliente.nombre)}</b> <span class="note">${vv.cliente.tel}${vv.cliente.email ? ' · ' + esc(vv.cliente.email) : ''}</span><div class="note" style="margin-top:4px">${vv.envio.tipo === 'domicilio' ? 'Envío a ' + esc(vv.envio.direccion || '') + ' · ' + esc(vv.envio.estado) : 'Recoger en bodega'}${vv.factura ? ' · Factura: ' + esc(vv.factura.razon) + ' ' + esc(vv.factura.rfc) : ''}</div>${vv.notas ? `<div class="note" style="margin-top:4px">Notas: ${esc(vv.notas)}</div>` : ''}</div>
             <table class="table"><tbody>${vv.lineas.map(l => `<tr><td>${l.foto ? `<img class="venta-mini" src="/${esc(l.foto)}" alt="">` : ''}${l.qty} × ${esc(l.nombre)}${l.colorNombre ? `<small>Color ${esc(l.colorNombre)}</small>` : ''}</td><td class="num">${fmt(l.unit * l.qty)}</td></tr>`).join('')}</tbody></table>
-            <div class="totales"><div><span>Subtotal</span><span>${fmt(vv.sub)}</span></div><div><span>Envío</span><span>${vv.costoEnvio ? fmt(vv.costoEnvio) : 'Gratis'}</span></div>${vv.descuento ? `<div><span>Descuento</span><span>−${fmt(vv.descuento)}</span></div>` : ''}${vv.iva ? `<div><span>IVA 16 % (factura)</span><span>${fmt(vv.iva)}</span></div>` : ''}<div class="t"><span>Total</span><span>${fmt(vv.total)}</span></div></div>${saldo(vv) > 0 && vv.estado !== 'cancelado' && !vv.cupon ? `<button type="button" class="link" id="descV" style="margin-top:6px;font-size:13px">${vv.descuento ? 'Cambiar o quitar el descuento' : 'Poner descuento'}</button>` : ''}
+            <div class="totales"><div><span>Subtotal</span><span>${fmt(vv.sub)}</span></div><div><span>Envío</span><span>${vv.costoEnvio ? fmt(vv.costoEnvio) : 'Gratis'}</span></div>${vv.descuento ? `<div><span>Descuento</span><span>−${fmt(vv.descuento)}</span></div>` : ''}${vv.iva ? `<div><span>IVA 16 % (factura)</span><span>${fmt(vv.iva)}</span></div>` : ''}<div class="t"><span>Total</span><span>${fmt(vv.total)}</span></div></div>${saldo(vv) > 0 && vv.estado !== 'cancelado' && !vv.cupon && puede('vendDescPedido') ? `<button type="button" class="link" id="descV" style="margin-top:6px;font-size:13px">${vv.descuento ? 'Cambiar o quitar el descuento' : 'Poner descuento'}</button>` : ''}
             <h2 style="font-size:14px;margin:16px 0 6px">Historial</h2><ul class="hist">${(vv.historial || []).slice().reverse().slice(0, 12).map(h => `<li><time>${fecha(h.cuando)}</time><span><b>${esc(h.quien)}</b> · ${esc(h.que)}</span></li>`).join('')}</ul>
           </div>
           <div>
@@ -1775,6 +1778,11 @@
             <div class="field"><label>WhatsApp Business del negocio (10 dígitos)</label><input class="input" id="aWa" value="${esc(a.waNegocio || '')}" placeholder="3347662784"><span class="note">El número al que escriben los clientes desde el sitio.</span></div>
             <div class="field"><label>¿Cómo atienden los vendedores?</label><select class="input" id="aComp">${opts([['si', 'Todos desde el mismo WhatsApp Business del negocio'], ['no', 'Cada vendedor con su propio número']], a.numeroCompartido === 'no' ? 'no' : 'si')}</select></div>
             <div class="field"><label>Leyenda del ticket</label><textarea class="input" id="aLey" style="min-height:80px">${esc(a.leyendaTicket || '')}</textarea></div>
+            <h2 style="margin-top:18px">Permisos de vendedores</h2>
+            <p class="note" style="margin:-4px 0 10px">Lo que pueden hacer los vendedores además de cotizar y cobrar. El administrador siempre puede.</p>
+            <div class="field"><label>¿Pueden crear cupones?</label><select class="input" id="aPCup">${opts([['no', 'No, solo el administrador'], ['si', 'Sí, cada quien los suyos']], a.vendCupones === 'si' ? 'si' : 'no')}</select></div>
+            <div class="field"><label>¿Pueden dar descuento al cotizar?</label><select class="input" id="aPCot">${opts([['no', 'No, solo el administrador'], ['si', 'Sí, en «Cotizar y cobrar»']], a.vendDescCot === 'si' ? 'si' : 'no')}</select></div>
+            <div class="field"><label>¿Pueden poner o cambiar el descuento de un pedido?</label><select class="input" id="aPPed">${opts([['no', 'No, solo el administrador'], ['si', 'Sí, en sus pedidos']], a.vendDescPedido === 'si' ? 'si' : 'no')}</select></div>
             <button class="btn primary sm" id="okA">Guardar</button></div>
         </div>
         <div>
@@ -1795,7 +1803,7 @@
         </div>
       </div>`, 'Ajustes', 'Conexiones, datos del negocio y cómo trabaja el equipo.');
     const lb = $('#limpiarBit'); if (lb) lb.onclick = async () => { if (!confirm('¿Borrar la bitácora de accesos? Quedará solo el registro de esta limpieza.')) return; try { await api('/api/datos?c=ajustes', { accion: 'limpiarBitacora' }); toast('Bitácora limpia'); await cargar(); render(); } catch (e) { toast(e.message); } };
-    $('#okA').onclick = async () => { try { await api('/api/datos?c=ajustes', { negocio: $('#aNeg').value, waNegocio: $('#aWa').value, numeroCompartido: $('#aComp').value, leyendaTicket: $('#aLey').value }); toast('Guardado'); await cargar(); } catch (e) { toast(e.message); } };
+    $('#okA').onclick = async () => { try { await api('/api/datos?c=ajustes', { negocio: $('#aNeg').value, waNegocio: $('#aWa').value, numeroCompartido: $('#aComp').value, leyendaTicket: $('#aLey').value, vendCupones: $('#aPCup').value, vendDescCot: $('#aPCot').value, vendDescPedido: $('#aPPed').value }); toast('Guardado'); await cargar(); } catch (e) { toast(e.message); } };
     $('#clave').onclick = () => pedirClave(false);
     const mpb = $('#metaProbar'); if (mpb) mpb.onclick = async () => { mpb.disabled = true; try { const r = await api('/api/datos?c=ajustes', { accion: 'probarMeta', codigo: $('#metaCod').value.trim() }); toast(r.recibidos ? 'Meta recibió el evento de prueba. Revísalo en «Probar eventos».' : 'Se mandó, pero Meta no confirmó el evento', 4200); } catch (e) { toast(e.message, 4200); } mpb.disabled = false; };
     const sy = $('#sync'); if (sy) sy.onclick = async () => { await sincronizarMP(); try { const r = await api('/api/mp', { accion: 'sincronizar', dias: 30 }); if (r.sueltos.length) $('#sueltos').innerHTML = `<h2 style="margin-top:14px">Pagos sin pedido (${r.sueltos.length})</h2><p class="note">Pagos aprobados en la cuenta que no traen folio (links manuales, cobros en tienda). Lígalos a su venta:</p>${r.sueltos.map(p => `<div class="pagos"><div><span>${fecha(p.cuando)} · ${esc(p.quien)}<br><small>${esc(p.metodo)} ${esc(p.descripcion)}</small></span><span><b>${fmt(p.monto)}</b> <input class="input" style="width:110px;padding:6px;display:inline-block" placeholder="CM-1001" data-lig="${p.id}"></span></div></div>`).join('')}`; $$('[data-lig]').forEach(i => i.onchange = async () => { try { await api('/api/mp', { accion: 'ligar', pagoId: i.dataset.lig, folio: i.value.trim().toUpperCase() }); toast('Pago ligado'); await cargar(); vistaAjustes(); } catch (e) { toast(e.message); } }); } catch (e) {} };
@@ -2446,7 +2454,7 @@
     if (r !== 'whatsapp') { waStop(); grabCancelar(); }
     // El admin de atención solo entra a Muebles, Leads, WhatsApp y Mi cuenta.
     if (sup() && !SOLO_SUP.includes(r)) { location.replace('#/muebles'); return; }
-    const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: sup() ? vistaHoy : vistaCupones, cotizar: sup() ? vistaHoy : vistaCotizar, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
+    const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: puede('vendCupones') ? vistaCupones : vistaHoy, cotizar: sup() ? vistaHoy : vistaCotizar, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
     // La primera vez que se entra a WhatsApp, cargar en segundo plano y re-pintar
     if (r === 'whatsapp' && !S.wa._cargado) { S.wa._cargado = true; waCargarChats().then(() => { if (ruta() === 'whatsapp') vistaWhatsApp(); }); waSync(); }
     (vistas[r] || vistaHoy)();
