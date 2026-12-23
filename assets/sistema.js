@@ -247,6 +247,7 @@
 
   // ───────── armazón ─────────
   const ICO = {
+    cotizar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h2M13.5 12h2M8.5 16h2M13.5 16h2"/></svg>',
     hoy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>',
     ventas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.5 12h-13z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>',
     leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-5A8 8 0 1 1 21 12z"/></svg>',
@@ -270,8 +271,8 @@
     const menu = sup()
       ? [['muebles', 'Muebles'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']]
       : admin()
-      ? [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['sinpago', 'Sin pago', pendientes], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['muebles', 'Muebles'], ['cupones', 'Cupones'], ['vendido', 'Lo vendido'], ['bitacora', 'Bitácora'], ['vendedores', 'Usuarios'], ['tutoriales', 'Tutoriales'], ['ajustes', 'Ajustes']]
-      : [['hoy', 'Hoy'], ['muebles', 'Muebles'], ['leads', 'Mis leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['ventas', 'Mis ventas'], ['vendido', 'Lo que vendí'], ['sinpago', 'Sin pago', pendientes], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']];
+      ? [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['sinpago', 'Sin pago', pendientes], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['muebles', 'Muebles'], ['cupones', 'Cupones'], ['vendido', 'Lo vendido'], ['bitacora', 'Bitácora'], ['vendedores', 'Usuarios'], ['tutoriales', 'Tutoriales'], ['ajustes', 'Ajustes']]
+      : [['hoy', 'Hoy'], ['muebles', 'Muebles'], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Mis leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['ventas', 'Mis ventas'], ['vendido', 'Lo que vendí'], ['sinpago', 'Sin pago', pendientes], ['cupones', 'Cupones'], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']];
     const r = ruta();
     $('#app').innerHTML = `<div class="shell">
       <nav class="side" id="side"><div class="brand"><img src="/img/logo.png" alt=""><span>Sistema</span></div>
@@ -319,7 +320,7 @@
         <div class="box"><h2>Qué hacer hoy</h2>${tareas.length ? `<ul class="lead-list" style="list-style:none;padding:0;margin:0">${tareas.join('')}</ul>` : '<div class="empty">Todo al día. No hay recordatorios, leads nuevos ni pedidos sin pago.</div>'}</div>
         <div class="box"><h2>Últimas ventas</h2>${S.ventas.some(conPago) ? `<table class="table"><tbody>${S.ventas.filter(conPago).slice(0, 8).map(v => `<tr class="row" data-venta="${v.folio}"><td><b>${v.folio}</b><small>${esc(v.cliente.nombre)}${admin() ? ' · ' + esc(nombreU(v.vendedorId)) : ''}</small></td><td>${badge(v.estado)} ${badge(v.etapa || 'recibido', ETAPA_V)}</td><td class="num">${fmt(v.total)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aún no hay ventas.</div>'}</div>
       </div>`, `Hola, ${esc(S.yo.nombre.split(' ')[0])}`, new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }),
-      `${'Notification' in window && Notification.permission === 'default' ? '<button class="btn sm" id="avisos">🔔 Activar avisos</button>' : ''}<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button><button class="btn sm" id="nuevoLead">+ Nuevo lead</button>`);
+      `${'Notification' in window && Notification.permission === 'default' ? '<button class="btn sm" id="avisos">🔔 Activar avisos</button>' : ''}<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button><button class="btn sm" id="irCot">Cotizar y cobrar</button><button class="btn sm" id="nuevoLead">+ Nuevo lead</button>`);
     enlazarComunes();
     const av = $('#avisos'); if (av) av.onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Listo: te avisaremos cuando te llegue un lead o toque un recordatorio' : 'No se activaron los avisos'); render(); };
     const rp = $('#repartir'); if (rp) rp.onclick = async e => { e.preventDefault(); const r = await api('/api/datos?c=leads', { accion: 'repartir' }); toast(r.asignados + ' leads asignados'); await cargar(); render(); };
@@ -365,6 +366,7 @@
     $$('[data-lead]').forEach(el => el.onclick = e => { if (e.target.closest('a,button')) return; detalleLead(el.dataset.lead); });
     const nv = $('#nuevaVenta'); if (nv) nv.onclick = () => formVenta();
     const nl = $('#nuevoLead'); if (nl) nl.onclick = () => formLead();
+    const ic = $('#irCot'); if (ic) ic.onclick = () => { location.hash = '#/cotizar'; };
   }
 
   // ───────── Muebles (catálogo para vender) ─────────
@@ -419,13 +421,13 @@
 
   // ───────── Producto de la tienda (solo administrador): alta, edición, precio y publicar/ocultar ─────────
   // Reduce la foto a máx. 1600 px y la pasa a JPG para que cargue rápido en la tienda (no cambia colores).
-  const comprimirFoto = file => new Promise((res, rej) => {
+  const comprimirFoto = (file, lado = 1600, tope = 600000) => new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const k = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      let q = 0.86, out; do { out = c.toDataURL('image/jpeg', q); q -= 0.08; } while (out.length > 600000 && q > 0.35);
+      let q = 0.86, out; do { out = c.toDataURL('image/jpeg', q); q -= 0.08; } while (out.length > tope && q > 0.35);
       URL.revokeObjectURL(img.src); res(out);
     };
     img.onerror = () => rej(new Error('No se pudo leer la foto «' + file.name + '»'));
@@ -578,7 +580,7 @@
         ${filas.map(f => { const c = f.c; const e = CUP_EST[f.lote ? estLote(f) : c.estado] || CUP_EST.activo; const cond = cupCondiciones(c, true);
           const usos = f.lote ? f.codigos.reduce((s, x) => s + (x.usos || 0), 0) : c.usos || 0, peds = f.lote ? f.codigos.reduce((s, x) => s + (x.pedidos || 0), 0) : c.pedidos || 0;
           const ref = f.lote ? `data-lote="${esc(f.lote)}"` : `data-cod="${esc(c.codigo)}"`;
-          return `<tr><td>${f.lote ? `<b class="cup-cod">${esc(f.lote)}-·····</b><small>Lote de ${f.codigos.length} códigos únicos</small>` : `<b class="cup-cod">${esc(c.codigo)}</b><small>${CUP_USO[c.uso || 'general']}</small>`}${c.nota ? `<small>${esc(c.nota)}</small>` : ''}</td>
+          return `<tr><td>${f.lote ? `<b class="cup-cod">${esc(f.lote)}-·····</b><small>Lote de ${f.codigos.length} códigos únicos</small>` : `<b class="cup-cod">${esc(c.codigo)}</b><small>${CUP_USO[c.uso || 'general']}</small>`}${c.nota ? `<small>${esc(c.nota)}</small>` : ''}${admin() && c.creadoPor ? `<small>Creó: ${esc(c.creadoPor)}</small>` : ''}</td>
           <td><b>${cupDesc(c)}</b>${c.tipo === 'porcentaje' && c.tope ? `<small>hasta ${fmt(c.tope)}</small>` : ''}</td><td>${esc(cupAlcance(c))}</td>
           <td>${cond.length ? cond.map(x => `<small style="display:block">${esc(x)}</small>`).join('') : '<small>Sin condiciones</small>'}</td>
           <td class="num"><b>${usos}</b>${f.lote ? ' / ' + f.codigos.length : c.usosMax && c.uso !== 'unico' ? ' / ' + c.usosMax : ''}<small>${peds} pedido${peds === 1 ? ' creado' : 's creados'}</small></td>
@@ -586,10 +588,10 @@
           <td class="cup-acc"><button class="btn gold sm" data-cdis ${ref}>Compartir</button>${f.lote ? ` <button class="btn sm" data-cver ${ref}>Ver códigos</button>` : ''} <button class="btn sm" data-cedi ${ref}>Editar</button> <button class="btn sm" data-cpau ${ref}>${c.activo === false ? 'Reactivar' : 'Pausar'}</button> <button class="btn sm" data-celi ${ref} style="color:#b4322b;border-color:#e7b9b4">Eliminar</button></td></tr>`; }).join('')}
       </tbody></table>` : '<div class="empty">Todavía no hay cupones. Crea el primero con «+ Nuevo cupón».</div>'}</div>
       <p class="note" style="margin-top:10px">«Usos» cuenta los pedidos que sí se pagaron con el cupón. El cliente lo escribe al pagar, en «Cupón de descuento», o entra con la liga del cupón y se le aplica solo. Con «Compartir» haces la imagen del cupón para WhatsApp o redes.</p>
-      <h2 style="font-size:15px;margin:26px 0 10px">Productos con precio de oferta</h2>
+      ${admin() ? `<h2 style="font-size:15px;margin:26px 0 10px">Productos con precio de oferta</h2>
       <p class="note" style="margin:-4px 0 12px">Para poner un producto en oferta: <a href="#/muebles">Muebles</a> → «Editar / precio» → «Precio de oferta». En la tienda sale el precio normal tachado.</p>
-      <div class="table-wrap">${enOferta.length ? `<table class="table"><thead><tr><th>Producto</th><th class="num">Precio normal</th><th class="num">Precio de oferta</th><th>Descuento</th><th>Válida hasta</th><th></th></tr></thead><tbody>${enOferta.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="num"><s>${fmt(p.oldPrice)}</s></td><td class="num"><b>${fmt(p.price)}</b></td><td>−${Math.round((1 - p.price / p.oldPrice) * 100)} %</td><td>${p.oferta && p.oferta.hasta ? fechaCorta(p.oferta.hasta) : 'Sin fecha'}</td><td style="text-align:right"><button class="btn sm" data-edprod="${p.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ningún producto tiene precio de oferta ahora.</div>'}</div>`,
-      'Cupones y ofertas', 'Códigos de descuento para la tienda en línea y productos con precio rebajado.', `<button class="btn gold sm" id="nuevoCup">+ Nuevo cupón</button>`);
+      <div class="table-wrap">${enOferta.length ? `<table class="table"><thead><tr><th>Producto</th><th class="num">Precio normal</th><th class="num">Precio de oferta</th><th>Descuento</th><th>Válida hasta</th><th></th></tr></thead><tbody>${enOferta.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="num"><s>${fmt(p.oldPrice)}</s></td><td class="num"><b>${fmt(p.price)}</b></td><td>−${Math.round((1 - p.price / p.oldPrice) * 100)} %</td><td>${p.oferta && p.oferta.hasta ? fechaCorta(p.oferta.hasta) : 'Sin fecha'}</td><td style="text-align:right"><button class="btn sm" data-edprod="${p.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ningún producto tiene precio de oferta ahora.</div>'}</div>` : ''}`,
+      admin() ? 'Cupones y ofertas' : 'Mis cupones', admin() ? 'Códigos de descuento para la tienda en línea y productos con precio rebajado.' : 'Códigos de descuento para tus clientes: los escriben al pagar en la página. Aquí salen los que tú creaste.', `<button class="btn gold sm" id="nuevoCup">+ Nuevo cupón</button>`);
     $('#nuevoCup').onclick = () => formCupon(null);
     const de = b => b.dataset.lote ? { c: lotes[b.dataset.lote].c, lote: b.dataset.lote, codigos: lotes[b.dataset.lote].codigos } : { c: lista.find(c => c.codigo === b.dataset.cod) };
     $$('[data-cedi]').forEach(b => b.onclick = () => { const f = de(b); formCupon(f.c, f.lote); });
@@ -873,7 +875,7 @@
         ${lista.map(v => `<tr class="row" data-venta="${v.folio}"><td><b>${v.folio}</b><small>${dia(v.creado)}</small></td><td>${esc(v.cliente.nombre)}<small>${v.cliente.tel}</small></td><td>${v.lineas.map(l => `${l.qty} × ${esc(l.nombre)}${l.colorNombre ? ' · ' + esc(l.colorNombre) : ''}`).join('<br>')}</td><td>${badge(v.estado)}</td><td><small style="display:block;max-width:180px;white-space:normal">${esc(pagoCon(v))}</small></td><td>${badge(v.etapa || 'recibido', ETAPA_V)}</td><td><span class="badge origen">${ORIGEN[v.origen] || v.origen}</span></td>${admin() ? celdaVend(v) : ''}<td>${esc(v.sucursal || '—')}</td><td class="num">${fmt(v.total)}</td><td class="num">${saldo(v) ? `<b style="color:var(--warn)">${fmt(saldo(v))}</b>` : '<span style="color:var(--ok)">Pagado</span>'}</td></tr>`).join('')}
       </tbody></table>` : '<div class="empty">No hay ventas con esos filtros.</div>'}</div>`,
       admin() ? 'Ventas' : 'Mis ventas', 'Solo pedidos con pago o anticipo. Los que no han pagado están en «Sin pago».',
-      `<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button>${admin() && S.ajustes.mpConfigurado ? '<button class="btn sm" id="sync">Sincronizar Mercado Pago</button>' : ''}`);
+      `<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button><button class="btn sm" id="irCot">Cotizar y cobrar</button>${admin() && S.ajustes.mpConfigurado ? '<button class="btn sm" id="sync">Sincronizar Mercado Pago</button>' : ''}`);
     enlazarComunes();
     const on = (id, k) => { const el = $('#' + id); if (el) el.oninput = el.onchange = () => { f[k] = el.value; vistaVentas(); if (k === 'q') { const i = $('#fq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }; };
     on('fq', 'q'); on('fe', 'estado'); on('fet', 'etapa'); on('fs', 'sucursal'); on('fo', 'origen'); on('fv', 'vendedor');
@@ -882,6 +884,241 @@
   async function sincronizarMP() {
     toast('Consultando Mercado Pago…');
     try { const r = await api('/api/mp', { accion: 'sincronizar', dias: 30 }); toast(`${r.revisados} pagos revisados · ${r.aplicados} aplicados · ${r.sueltos.length} sin pedido`); await cargar(); render(); } catch (e) { toast(e.message); }
+  }
+
+  // ───────── Cotizar y cobrar ─────────
+  // Para vender un mueble que no está en la página (o a un precio especial): la vendedora pone foto, modelo, color
+  // y precio; el sistema calcula el envío con la tarifa del estado, el descuento y el IVA, y al terminar da una liga
+  // (/pago?f=…&k=…) donde el cliente ve su resumen y paga con Mercado Pago.
+  // Código postal → estado: los dos primeros dígitos del C.P. determinan el estado (igual que en la página).
+  const CP_ESTADO = [[0, 16, 'Ciudad de México'], [20, 20, 'Aguascalientes'], [21, 22, 'Baja California'], [23, 23, 'Baja California Sur'], [24, 24, 'Campeche'], [25, 27, 'Coahuila'], [28, 28, 'Colima'], [29, 30, 'Chiapas'], [31, 33, 'Chihuahua'], [34, 35, 'Durango'], [36, 38, 'Guanajuato'], [39, 41, 'Guerrero'], [42, 43, 'Hidalgo'], [44, 49, 'Jalisco'], [50, 57, 'Estado de México'], [58, 61, 'Michoacán'], [62, 62, 'Morelos'], [63, 63, 'Nayarit'], [64, 67, 'Nuevo León'], [68, 71, 'Oaxaca'], [72, 75, 'Puebla'], [76, 76, 'Querétaro'], [77, 77, 'Quintana Roo'], [78, 79, 'San Luis Potosí'], [80, 82, 'Sinaloa'], [83, 85, 'Sonora'], [86, 86, 'Tabasco'], [87, 89, 'Tamaulipas'], [90, 90, 'Tlaxcala'], [91, 96, 'Veracruz'], [97, 97, 'Yucatán'], [98, 99, 'Zacatecas']];
+  const estadoDeCP = cp => { const v = String(cp || '').replace(/\D/g, ''); if (v.length !== 5) return ''; const n = +v.slice(0, 2), m = CP_ESTADO.find(([a, b]) => n >= a && n <= b); return m && m[2] in window.CARDIAN.rates ? m[2] : ''; };
+  // Tamaño del mueble: el mismo factor que usa la página para el envío (una sala completa vale 1).
+  const COT_TAM = [['0.6', 'Chico · comedor de 4, sofá cama, sillón'], ['0.8', 'Mediano · comedor de 6, sala chica'], ['1', 'Estándar · sala completa'], ['1.2', 'Grande · modular o esquinera']];
+  const COT_TAM_N = { '0.6': 'chico', '0.8': 'mediano', '1': 'estándar', '1.2': 'grande' };
+  const COT_PIEZA_N = { '0.6': 'chica', '0.8': 'mediana', '1': 'estándar', '1.2': 'grande' };
+  const COT_LLAVE = 'cardian_cotizacion';
+  const cotItem = () => ({ nombre: '', color: '', unit: '', qty: 1, factor: '1', foto: '', fotoData: '' });
+  const cotNueva = lead => ({ items: [cotItem()], nombre: lead ? lead.nombre || '' : '', tel: lead ? lead.tel || '' : '', leadId: lead ? lead.id : null, entrega: 'domicilio', cp: '', estado: '', dir: '', envio: '', envioManual: false, descTipo: 'monto', desc: '', iva: false, nota: '', fecha: '', hecho: null });
+  // La cotización en curso se guarda en esta pestaña: no se pierde si el sistema se actualiza o se recarga la página.
+  let COT = null;
+  try { const g = JSON.parse(sessionStorage.getItem(COT_LLAVE) || 'null'); if (g && Array.isArray(g.items) && g.items.length) COT = g; } catch (e) { /* sin almacenamiento */ }
+  const cotGuardar = () => {
+    try { sessionStorage.setItem(COT_LLAVE, JSON.stringify(COT)); }
+    catch (e) { try { sessionStorage.setItem(COT_LLAVE, JSON.stringify({ ...COT, items: COT.items.map(i => ({ ...i, fotoData: '' })) })); } catch (e2) { /* sin espacio */ } }
+  };
+  const ligaPago = (folio, k) => location.origin + '/pago?f=' + folio + '&k=' + k;
+  async function copiarLiga(folio, k) {
+    try { if (!k) k = (await api('/api/ticket?f=' + folio)).k; await navigator.clipboard.writeText(ligaPago(folio, k)); toast('Liga de pago copiada: pégala en el chat del cliente'); }
+    catch (e) { toast('No se pudo copiar la liga'); }
+  }
+  // Las cuentas de la cotización. El servidor vuelve a calcular lo mismo al guardar.
+  function cotCalc(c) {
+    const items = c.items.map(i => ({ ...i, u: Math.max(0, Math.round(num(i.unit))), q: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)) }));
+    const sub = items.reduce((s, i) => s + i.u * i.q, 0);
+    const dom = c.entrega === 'domicilio';
+    // Envío: tarifa del estado × tamaño; la pieza más grande va completa y las demás al 60 % (misma regla que la página).
+    const tarifa = dom && c.estado ? window.CARDIAN.rates[c.estado] || 0 : 0;
+    const piezas = items.flatMap(i => Array(i.q).fill(+i.factor || 1)).sort((a, b) => b - a).map((f, n) => ({ f, costo: tarifa * f * (n ? 0.6 : 1) }));
+    const envCalc = Math.round(piezas.reduce((s, p) => s + p.costo, 0));
+    const envio = !dom ? 0 : c.envioManual ? Math.max(0, Math.round(num(c.envio))) : envCalc;
+    const dv = Math.max(0, num(c.desc));
+    const desc = Math.min(sub + envio, Math.round(c.descTipo === 'porcentaje' ? sub * Math.min(100, dv) / 100 : dv));
+    const base = Math.max(0, sub + envio - desc), iva = Math.round(base * 0.16);
+    return { items, sub, dom, tarifa, piezas, envCalc, envio, desc, base, iva, total: base + (c.iva ? iva : 0), sinIva: base, conIva: base + iva };
+  }
+  // El desglose en texto, para mandarlo por WhatsApp.
+  function cotTexto(c, k) {
+    const L = k.items.map(i => `• ${i.q} × ${String(i.nombre).trim() || 'Mueble'}${String(i.color).trim() ? ', color ' + String(i.color).trim() : ''}: ${fmt(i.u * i.q)}`);
+    L.push(k.dom ? `• Envío${c.estado ? ' a ' + c.estado : ''}: ${k.envio ? fmt(k.envio) : 'gratis'}` : '• Recolección en bodega');
+    if (k.desc) L.push(`• Descuento: −${fmt(k.desc)}`);
+    if (c.iva) L.push(`• IVA 16 %: ${fmt(k.iva)}`);
+    L.push(`Total: ${fmt(k.total)}${c.iva ? ' (IVA incluido)' : ''}`);
+    if (!c.iva) L.push('*Precios sin IVA');
+    if (c.fecha) L.push('Entrega estimada: ' + EstadoPedido.fechaLarga(c.fecha));
+    return L.join('\n');
+  }
+
+  function vistaCotizar() {
+    if (!COT || (COT.uid && COT.uid !== S.yo.id)) COT = cotNueva();
+    const c = COT; c.uid = S.yo.id;
+    const ligas = S.ventas.filter(v => v.liga).slice(0, 8);
+    const recientes = ligas.length ? `<h2 style="font-size:15px;margin:26px 0 10px">Ligas de pago recientes</h2>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Folio</th><th>Cliente</th><th>Mueble</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead><tbody>
+        ${ligas.map(v => `<tr><td><b>${v.folio}</b><small>${hace(v.creado)}</small></td><td>${esc(v.cliente.nombre)}<small>${v.cliente.tel}</small></td><td>${v.lineas.map(l => `${l.qty} × ${esc(l.nombre)}`).join('<br>')}</td><td>${badge(v.estado)}</td><td class="num">${fmt(v.total)}</td>
+          <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${saldo(v) > 0 && v.estado !== 'cancelado' ? `<button class="btn sm" data-lcopia="${v.folio}">Copiar liga</button>` : ''}<button class="btn sm" data-lver="${v.folio}">Ver pedido</button></div></td></tr>`).join('')}
+      </tbody></table></div>` : '';
+    const enlazarRecientes = () => {
+      $$('[data-lcopia]').forEach(b => b.onclick = () => copiarLiga(b.dataset.lcopia));
+      $$('[data-lver]').forEach(b => b.onclick = () => detalleVenta(b.dataset.lver));
+    };
+
+    // Ya se creó: la liga lista para mandarse.
+    if (c.hecho) {
+      const h = c.hecho, url = ligaPago(h.folio, h.k);
+      const msg = `Hola ${h.nombre.split(' ')[0]}, te comparto el detalle de tu pedido en Cardian Muebles:\n\n${h.texto}\n\nPuedes revisarlo y pagar en línea de forma segura aquí:\n${url}`;
+      shell(`<div class="box cot-hecho"><span class="badge pagado">Liga lista</span>
+          <h2 style="font-size:18px;margin:10px 0 4px">Pedido ${h.folio} · ${fmt(h.total)}</h2>
+          <p class="note">Mándale esta liga a ${esc(h.nombre)}. Ahí ve la foto del mueble, el envío, el descuento, el IVA y el total, y paga con Mercado Pago. Cuando pague, el pedido pasa solo a «${admin() ? 'Ventas' : 'Mis ventas'}»; mientras tanto está en «Sin pago».</p>
+          <p class="note"><b>La misma liga le sirve después para ver cómo va su pedido.</b> El avance (en fabricación, en camino, entregado) y la fecha de entrega los cambias en «Abrir el pedido», en «Seguimiento del pedido».</p>
+          <div class="cot-url"><input class="input" id="cotUrl" readonly value="${esc(url)}"><button type="button" class="btn gold sm" id="cotCopLiga">Copiar liga</button></div>
+          <div class="cot-acc"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(h.tel, msg)}">Enviar por WhatsApp</a><button type="button" class="btn sm" id="cotCopMsg">Copiar mensaje con la liga</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(url)}">Ver como la ve el cliente</a><button type="button" class="btn sm" id="cotVer">Abrir el pedido</button><button type="button" class="btn sm" id="cotOtra">Hacer otra cotización</button></div>
+          <pre class="cot-msg">${esc(msg)}</pre></div>${recientes}`,
+        'Cotizar y cobrar', 'La liga de pago ya está lista para mandarse al cliente.');
+      $('#cotCopLiga').onclick = () => copiar(url, 'Liga de pago copiada: pégala en el chat del cliente');
+      $('#cotCopMsg').onclick = () => copiar(msg, 'Mensaje copiado: pégalo en WhatsApp');
+      $('#cotUrl').onclick = e => e.target.select();
+      $('#cotVer').onclick = () => detalleVenta(h.folio, h.k);
+      $('#cotOtra').onclick = () => { COT = cotNueva(); cotGuardar(); vistaCotizar(); window.scrollTo(0, 0); };
+      enlazarRecientes();
+      return;
+    }
+
+    const dom = c.entrega === 'domicilio';
+    const seg = (k, ops, val) => `<div class="sel-estado" data-cseg="${k}">${ops.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(val) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    const itemHtml = (it, i) => `<div class="cot-item" data-i="${i}">
+        <div class="cot-foto">${it.fotoData || it.foto ? `<img src="${it.fotoData || '/' + esc(it.foto)}" alt="Foto del mueble"><button type="button" class="x" data-qfoto title="Quitar la foto" aria-label="Quitar la foto">×</button>` : `<button type="button" class="cot-sube" data-foto><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2.5"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><span>Subir foto<br>del mueble</span></button>`}<input type="file" accept="image/*" hidden data-file></div>
+        <div class="fields">
+          <div class="field full"><label>Modelo</label><input class="input" data-k="nombre" maxlength="80" value="${esc(it.nombre)}" placeholder="Ej. Sala esquinera Milán"></div>
+          <div class="field"><label>Color</label><input class="input" data-k="color" maxlength="30" value="${esc(it.color)}" placeholder="Ej. Gris Oxford"></div>
+          <div class="field"><label>Tamaño</label><select class="input" data-k="factor">${opts(COT_TAM, String(it.factor))}</select></div>
+          <div class="field"><label>Precio sin IVA</label><input class="input" data-k="unit" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.unit)}" placeholder="0"></div>
+          <div class="field"><label>Cantidad</label><input class="input" data-k="qty" type="number" min="1" max="99" value="${esc(it.qty)}"></div>
+          <div class="field full"><span class="note">El tamaño se usa para calcular el envío.</span></div>
+        </div>
+        ${c.items.length > 1 ? `<button type="button" class="cot-quita" data-quita>Quitar este mueble</button>` : ''}
+      </div>`;
+    shell(`<div class="two cot" id="cot">
+        <div>
+          <div class="box"><h2>1 · Mueble</h2><div id="cotItems">${c.items.map(itemHtml).join('')}</div><button type="button" class="btn sm" id="cotMas" style="margin-top:12px">+ Agregar otro mueble</button></div>
+          <div class="box"><h2>2 · Cliente</h2><div class="fields">
+            <div class="field"><label>Nombre del cliente</label><input class="input" id="cotNom" maxlength="80" value="${esc(c.nombre)}" placeholder="Nombre y apellido"></div>
+            <div class="field"><label>WhatsApp (10 dígitos)</label><input class="input" id="cotTel" inputmode="tel" maxlength="16" value="${esc(c.tel)}" placeholder="55 0000 0000"></div></div></div>
+          <div class="box"><h2>3 · Entrega y envío</h2>${seg('entrega', [['domicilio', 'Envío a domicilio'], ['bodega', 'Recoge en bodega']], c.entrega)}
+            ${dom ? `<div class="fields" style="margin-top:12px">
+              <div class="field"><label>Código postal</label><input class="input" id="cotCp" inputmode="numeric" maxlength="5" value="${esc(c.cp)}" placeholder="Ej. 58000"></div>
+              <div class="field"><label>Estado</label><select class="input" id="cotEst">${opts(S.catalogo.estados, c.estado, 'Elige el estado…')}</select></div>
+              <div class="field full"><label>Dirección (si ya la tienes)</label><input class="input" id="cotDir" maxlength="240" value="${esc(c.dir)}" placeholder="Calle, número, colonia, municipio"></div>
+              <div class="field"><label>Costo de envío</label><input class="input" id="cotEnv" type="text" inputmode="decimal" autocomplete="off" value="${esc(c.envioManual ? c.envio : '')}"><span class="note">Se calcula solo; puedes cambiarlo.</span></div>
+            </div>` : ''}
+            <div class="cot-exp" id="cotExp"></div>
+            <div class="fields" style="margin-top:12px"><div class="field"><label>Fecha estimada de entrega (opcional)</label><input class="input" type="date" id="cotFecha" value="${esc(c.fecha || '')}"><span class="note">El cliente la ve en su liga. Después la cambias desde el pedido.</span></div></div></div>
+          <div class="box"><h2>4 · Descuento e IVA</h2><div class="fields">
+            <div class="field"><label>Descuento (opcional)</label><div class="cot-desc"><input class="input" id="cotDesc" type="text" inputmode="decimal" autocomplete="off" value="${esc(c.desc)}" placeholder="0">${seg('descTipo', [['monto', '$'], ['porcentaje', '%']], c.descTipo)}</div><span class="note" id="cotDescNota"></span></div>
+            <div class="field"><label>IVA</label>${seg('iva', [['0', 'Sin IVA'], ['1', 'Con IVA (16 %)']], c.iva ? '1' : '0')}<span class="note">Con IVA se suma el 16 % al total.</span></div>
+            <div class="field full"><label>Nota para el cliente (opcional)</label><input class="input" id="cotNota" maxlength="240" value="${esc(c.nota)}" placeholder="Ej. Tiempo de entrega: 15 días hábiles"></div></div></div>
+        </div>
+        <div class="cot-lado"><div class="box cot-calc" id="cotCalc"></div></div>
+      </div>${recientes}`,
+      'Cotizar y cobrar', 'Para un mueble que no está en la página o con precio especial: calcula envío, descuento e IVA, y al terminar te da la liga de pago para el cliente.',
+      `<button type="button" class="btn sm" id="cotLimpiar">Empezar de nuevo</button>`);
+
+    const repintar = () => { const y = window.scrollY; cotGuardar(); vistaCotizar(); window.scrollTo(0, y); };
+    const crear = async () => {
+      const k = cotCalc(c), tel = String(c.tel).replace(/\D/g, '');
+      if (k.items.some(i => String(i.nombre).trim().length < 2 || !(i.u > 0))) return toast('Escribe el modelo y el precio de cada mueble');
+      if (String(c.nombre).trim().length < 2) return toast('Escribe el nombre del cliente');
+      if (tel.length !== 10) return toast('El WhatsApp del cliente debe tener 10 dígitos');
+      if (dom && !c.estado) return toast('Elige el estado de entrega (o escribe el código postal)');
+      if (k.total < 10) return toast('El total debe ser de al menos $10');
+      const b = $('#cotCrear'); if (b.disabled) return; b.disabled = true; b.textContent = 'Creando la liga…';
+      try {
+        // primero las fotos; si algo falla después, ya no se vuelven a subir
+        for (const it of c.items) if (it.fotoData && !it.foto) it.foto = (await api('/api/tienda', { data: it.fotoData, uso: 'venta' })).ruta;
+        const nombre = String(c.nombre).trim();
+        const r = await api('/api/datos?c=ventas', { accion: 'crear', liga: true, cliente: { nombre, tel }, origen: 'whatsapp', sucursal: S.yo.sucursal || '',
+          lineas: k.items.map((i, n) => ({ nombre: String(i.nombre).trim(), colorNombre: String(i.color).trim(), unit: i.u, qty: i.q, foto: c.items[n].foto || undefined })),
+          envio: { tipo: c.entrega, estado: dom ? c.estado : '', direccion: dom ? String(c.dir).trim() : '', cp: dom ? c.cp : '', costo: k.envio, descuento: k.desc },
+          conIva: !!c.iva, notaCliente: String(c.nota).trim(), fechaEntrega: c.fecha || '', leadId: c.leadId || null });
+        COT = { ...cotNueva(), uid: S.yo.id, hecho: { folio: r.venta.folio, k: r.k, total: r.venta.total, nombre, tel, texto: cotTexto(c, k) } };
+        cotGuardar(); toast('Liga de pago lista'); await cargar();
+        if (ruta() === 'cotizar') { vistaCotizar(); window.scrollTo(0, 0); }
+      } catch (e) { cotGuardar(); toast(e.message); b.disabled = false; b.textContent = 'Crear liga de pago'; }
+    };
+    function pintarCalc() {
+      const k = cotCalc(c); cotGuardar();
+      const ev = $('#cotEnv'); if (ev && !c.envioManual && document.activeElement !== ev) ev.value = c.estado ? k.envCalc : '';
+      // Cómo sale el envío, para poder explicárselo al cliente.
+      let exp;
+      if (!dom) exp = 'El cliente recoge en bodega: no se cobra envío.';
+      else if (!c.estado) exp = 'Escribe el código postal o elige el estado y el envío se calcula solo.';
+      else if (!k.tarifa) exp = `<b>Envío gratis</b> a ${esc(c.estado)}, con armado incluido.`;
+      else {
+        const p = k.piezas;
+        exp = `<b>Cómo se calcula:</b> la tarifa a ${esc(c.estado)} es de ${fmt(k.tarifa)} por una sala completa. ` + (p.length === 1
+          ? `Este mueble es ${COT_TAM_N[String(p[0].f)] || 'estándar'} (× ${p[0].f}): <b>${fmt(k.envCalc)}</b>.`
+          : p.slice(0, 4).map((x, n) => `${n + 1}.ª pieza ${COT_PIEZA_N[String(x.f)] || ''} (× ${x.f}${n ? ', al 60 %' : ''}): ${fmt(x.costo)}`).join(' · ') + (p.length > 4 ? ` · y ${p.length - 4} más al 60 %` : '') + `. Envío: <b>${fmt(k.envCalc)}</b>.`);
+      }
+      if (dom && c.envioManual && k.envio !== k.envCalc) exp += `<br>Envío puesto a mano: <b>${fmt(k.envio)}</b>. <button type="button" class="link" id="cotEnvAuto">Usar el calculado (${fmt(k.envCalc)})</button>`;
+      $('#cotExp').innerHTML = exp;
+      const ea = $('#cotEnvAuto'); if (ea) ea.onclick = () => { c.envioManual = false; c.envio = ''; pintarCalc(); };
+      const pct = Math.min(100, Math.max(0, num(c.desc)));
+      $('#cotDescNota').textContent = k.desc ? (c.descTipo === 'porcentaje' ? `${pct} % del precio de los muebles = ${fmt(k.desc)}` : `Se descuentan ${fmt(k.desc)} del total.`) : 'En pesos o en % del precio de los muebles.';
+      const lin = k.items.filter(i => String(i.nombre).trim() || i.u);
+      $('#cotCalc').innerHTML = `<h2>Cálculo</h2>
+        ${lin.length ? lin.map(i => `<div class="cot-l"><span>${i.q} × ${esc(String(i.nombre).trim() || 'Mueble')}${String(i.color).trim() ? ' · ' + esc(String(i.color).trim()) : ''}</span><span class="num">${fmt(i.u * i.q)}</span></div>`).join('') : '<p class="note" style="margin:0">Escribe el modelo y el precio para ver el cálculo.</p>'}
+        <div class="totales">
+          <div><span>Subtotal</span><span class="num">${fmt(k.sub)}</span></div>
+          ${dom ? `<div><span>Envío${c.estado ? ' a ' + esc(c.estado) : ''}</span><span class="num">${!c.estado ? '—' : k.envio ? fmt(k.envio) : 'Gratis'}</span></div>` : ''}
+          ${k.desc ? `<div class="desc"><span>Descuento${c.descTipo === 'porcentaje' ? ' (' + pct + ' %)' : ''}</span><span class="num">−${fmt(k.desc)}</span></div>` : ''}
+          ${c.iva ? `<div><span>IVA 16 %<small>16 % de ${fmt(k.base)}</small></span><span class="num">${fmt(k.iva)}</span></div>` : ''}
+          <div class="t"><span>Total a pagar</span><span class="num">${fmt(k.total)}</span></div>
+        </div>
+        <p class="note" style="margin:8px 0 0">${c.iva ? 'Sin IVA serían ' + fmt(k.sinIva) + '.' : '*Precios sin IVA. Con IVA serían ' + fmt(k.conIva) + ' (IVA ' + fmt(k.iva) + ').'}</p>
+        <div style="display:grid;gap:8px;margin-top:14px"><button type="button" class="btn gold sm" id="cotCrear">Crear liga de pago</button><button type="button" class="btn sm" id="cotCopiar">Copiar cotización</button></div>
+        <p class="note" style="margin:10px 0 0">«Copiar cotización» copia el desglose para mandarlo por WhatsApp. «Crear liga de pago» guarda el pedido y te da la liga para que el cliente pague.</p>`;
+      $('#cotCrear').onclick = crear;
+      $('#cotCopiar').onclick = () => { if (!k.sub) return toast('Escribe el precio del mueble'); copiar('Cotización de Cardian Muebles' + (String(c.nombre).trim() ? ' para ' + String(c.nombre).trim().split(' ')[0] : '') + ':\n\n' + cotTexto(c, k), 'Cotización copiada: pégala en WhatsApp'); };
+    }
+
+    const campo = (id, k, fn) => { const el = $('#' + id); if (el) el.oninput = el.onchange = () => { c[k] = el.value; if (fn) fn(el); pintarCalc(); }; };
+    campo('cotNom', 'nombre'); campo('cotTel', 'tel'); campo('cotDir', 'dir'); campo('cotNota', 'nota'); campo('cotFecha', 'fecha'); campo('cotDesc', 'desc'); campo('cotEst', 'estado');
+    campo('cotCp', 'cp', el => { el.value = c.cp = el.value.replace(/\D/g, '').slice(0, 5); const e = estadoDeCP(c.cp); if (e) { c.estado = e; $('#cotEst').value = e; } });
+    campo('cotEnv', 'envio', el => { c.envioManual = el.value.trim() !== ''; });
+    const env = $('#cotEnv'); if (env) env.onblur = pintarCalc;
+    $$('[data-cseg] button').forEach(b => b.onclick = () => {
+      const k = b.parentNode.dataset.cseg, v = b.dataset.v;
+      if (k === 'iva') c.iva = v === '1'; else c[k] = v;
+      if (k === 'entrega') return repintar();
+      $$('button', b.parentNode).forEach(x => x.classList.toggle('on', x === b)); pintarCalc();
+    });
+    $$('#cotItems .cot-item').forEach(row => {
+      const i = +row.dataset.i, file = $('[data-file]', row);
+      $$('[data-k]', row).forEach(inp => inp.oninput = inp.onchange = () => { c.items[i][inp.dataset.k] = inp.value; pintarCalc(); });
+      const pon = async f => { if (!f) return; try { c.items[i].fotoData = await comprimirFoto(f, 1200, 300000); c.items[i].foto = ''; repintar(); } catch (e) { toast(e.message); } };
+      const sube = $('[data-foto]', row); if (sube) sube.onclick = () => file.click();
+      file.onchange = () => { const f = file.files[0]; file.value = ''; pon(f); };
+      const qf = $('[data-qfoto]', row); if (qf) qf.onclick = () => { c.items[i].fotoData = ''; c.items[i].foto = ''; repintar(); };
+      const qt = $('[data-quita]', row); if (qt) qt.onclick = () => { c.items.splice(i, 1); repintar(); };
+      // También se puede pegar la foto (Ctrl+V) estando en cualquier campo del mueble.
+      row.addEventListener('paste', e => { const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type)); if (it) { e.preventDefault(); pon(it.getAsFile()); } });
+    });
+    $('#cotMas').onclick = () => { if (c.items.length >= 8) return toast('Máximo 8 muebles por liga'); c.items.push(cotItem()); repintar(); };
+    $('#cotLimpiar').onclick = () => { if ((c.items.some(i => i.nombre || i.unit || i.fotoData) || c.nombre) && !confirm('¿Borrar lo capturado y empezar de nuevo?')) return; COT = cotNueva(); cotGuardar(); vistaCotizar(); };
+    enlazarRecientes();
+    pintarCalc();
+  }
+
+  // Descuento a un pedido que todavía no se termina de pagar. Su liga de pago toma el total nuevo.
+  function formDescuento(folio, k) {
+    const v = S.ventas.find(x => x.folio === folio); if (!v) return;
+    const bruto = (v.sub || 0) + (v.costoEnvio || 0), conIva = v.iva > 0 || !!v.conIva || !!v.factura;
+    const m = modal('Descuento · pedido ' + folio, `<div class="fields">
+        <div class="field"><label>Descuento</label><input class="input" id="dMon" type="text" inputmode="decimal" autocomplete="off" value="${v.descuento || ''}" placeholder="0"></div>
+        <div class="field"><label>Tipo</label><select class="input" id="dTip"><option value="monto">En pesos ($)</option><option value="porcentaje">En % del precio de los muebles</option></select></div>
+        <div class="field full"><label>Motivo (opcional)</label><input class="input" id="dMot" maxlength="80" placeholder="Ej. Pago de contado"></div></div>
+      <div class="totales" id="dRes"></div>
+      <p class="note" style="margin-top:8px">Para quitar el descuento, déjalo en 0. La liga de pago del cliente toma el total nuevo.</p>`,
+      '<button class="btn primary sm" id="dOk">Guardar descuento</button>');
+    const monto = () => { const n = Math.max(0, num($('#dMon').value)); return Math.min(bruto, Math.round($('#dTip').value === 'porcentaje' ? (v.sub || 0) * Math.min(100, n) / 100 : n)); };
+    const res = () => { const d = monto(), base = bruto - d, iva = conIva ? Math.round(base * 0.16) : 0;
+      $('#dRes').innerHTML = `<div><span>Subtotal</span><span>${fmt(v.sub)}</span></div><div><span>Envío</span><span>${v.costoEnvio ? fmt(v.costoEnvio) : 'Gratis'}</span></div><div><span>Descuento</span><span>−${fmt(d)}</span></div>${conIva ? `<div><span>IVA 16 %</span><span>${fmt(iva)}</span></div>` : ''}<div class="t"><span>Total nuevo</span><span>${fmt(base + iva)}</span></div>`; };
+    $('#dMon').oninput = $('#dTip').onchange = res; res();
+    $('#dOk').onclick = async () => {
+      const d = monto(), motivo = $('#dMot').value.trim();
+      try { await api('/api/datos?c=ventas', { accion: 'descuento', folio, monto: d, motivo }); m.cerrar(); toast(d ? 'Descuento guardado' : 'Descuento quitado'); await cargar(); render(); detalleVenta(folio, k); }
+      catch (e) { toast(e.message); }
+    };
   }
 
   // Formulario de venta (nueva, o a partir de un lead)
@@ -986,8 +1223,8 @@
           <div>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${badge(vv.estado)}<span class="badge origen">${ORIGEN[vv.origen] || vv.origen}</span><span class="note">${fecha(vv.creado)}${vv.sucursal ? ' · ' + esc(vv.sucursal) : ''} · Vendedor: ${esc(nombreU(vv.vendedorId))}${admin() ? ' · Alta: ' + esc(altaDe(vv)) : ''}</span></div>
             <div class="box" style="padding:14px 16px;margin-bottom:12px"><b>${esc(vv.cliente.nombre)}</b> <span class="note">${vv.cliente.tel}${vv.cliente.email ? ' · ' + esc(vv.cliente.email) : ''}</span><div class="note" style="margin-top:4px">${vv.envio.tipo === 'domicilio' ? 'Envío a ' + esc(vv.envio.direccion || '') + ' · ' + esc(vv.envio.estado) : 'Recoger en bodega'}${vv.factura ? ' · Factura: ' + esc(vv.factura.razon) + ' ' + esc(vv.factura.rfc) : ''}</div>${vv.notas ? `<div class="note" style="margin-top:4px">Notas: ${esc(vv.notas)}</div>` : ''}</div>
-            <table class="table"><tbody>${vv.lineas.map(l => `<tr><td>${l.qty} × ${esc(l.nombre)}${l.colorNombre ? `<small>Color ${esc(l.colorNombre)}</small>` : ''}</td><td class="num">${fmt(l.unit * l.qty)}</td></tr>`).join('')}</tbody></table>
-            <div class="totales"><div><span>Subtotal</span><span>${fmt(vv.sub)}</span></div><div><span>Envío</span><span>${vv.costoEnvio ? fmt(vv.costoEnvio) : 'Gratis'}</span></div>${vv.descuento ? `<div><span>Descuento</span><span>−${fmt(vv.descuento)}</span></div>` : ''}${vv.iva ? `<div><span>IVA 16 % (factura)</span><span>${fmt(vv.iva)}</span></div>` : ''}<div class="t"><span>Total</span><span>${fmt(vv.total)}</span></div></div>
+            <table class="table"><tbody>${vv.lineas.map(l => `<tr><td>${l.foto ? `<img class="venta-mini" src="/${esc(l.foto)}" alt="">` : ''}${l.qty} × ${esc(l.nombre)}${l.colorNombre ? `<small>Color ${esc(l.colorNombre)}</small>` : ''}</td><td class="num">${fmt(l.unit * l.qty)}</td></tr>`).join('')}</tbody></table>
+            <div class="totales"><div><span>Subtotal</span><span>${fmt(vv.sub)}</span></div><div><span>Envío</span><span>${vv.costoEnvio ? fmt(vv.costoEnvio) : 'Gratis'}</span></div>${vv.descuento ? `<div><span>Descuento</span><span>−${fmt(vv.descuento)}</span></div>` : ''}${vv.iva ? `<div><span>IVA 16 % (factura)</span><span>${fmt(vv.iva)}</span></div>` : ''}<div class="t"><span>Total</span><span>${fmt(vv.total)}</span></div></div>${saldo(vv) > 0 && vv.estado !== 'cancelado' && !vv.cupon ? `<button type="button" class="link" id="descV" style="margin-top:6px;font-size:13px">${vv.descuento ? 'Cambiar o quitar el descuento' : 'Poner descuento'}</button>` : ''}
             <h2 style="font-size:14px;margin:16px 0 6px">Historial</h2><ul class="hist">${(vv.historial || []).slice().reverse().slice(0, 12).map(h => `<li><time>${fecha(h.cuando)}</time><span><b>${esc(h.quien)}</b> · ${esc(h.que)}</span></li>`).join('')}</ul>
           </div>
           <div>
@@ -1003,7 +1240,7 @@
             </div>
             <div class="box" style="padding:14px 16px;margin-top:12px"><h2 style="font-size:14px">Estado del pago</h2>${admin() ? `<select class="input" id="estV">${opts(Object.entries(ESTADO_V), vv.estado)}</select>
               <div class="field" style="margin-top:10px"><label>Vendedor asignado</label><select class="input" id="asigV">${opts(S.usuarios.filter(u => u.activo || u.id === vv.vendedorId).sort((a, b) => (a.rol === 'admin') - (b.rol === 'admin') || a.nombre.localeCompare(b.nombre)).map(u => [u.id, u.nombre + (u.rol === 'admin' ? ' (admin)' : '')]), vv.vendedorId, 'Sin vendedor')}</select></div>` : `<div>${badge(vv.estado)}</div><p class="note" style="margin:6px 0 0">Se actualiza solo al registrar pagos.</p>`}
-              <div style="display:grid;gap:8px;margin-top:12px"><a class="btn ink sm" style="background:var(--ink);color:var(--ink-fg)" href="${ticketUrl(folio, k)}" target="_blank" rel="noopener">Ver / imprimir ticket</a>${vv.cliente.tel ? `<a class="btn wa sm" href="${waLink(vv.cliente.tel, waTicket)}" target="_blank" rel="noopener">Mandar ticket por WhatsApp</a>` : ''}<button class="btn sm" id="editV">Editar datos del cliente</button><button class="btn sm" id="notaV">Agregar nota</button>${admin() ? '<button class="btn sm" id="elimV" style="color:#b4322b;border-color:#e7b9b4">Eliminar pedido (prueba)</button>' : ''}</div>
+              <div style="display:grid;gap:8px;margin-top:12px">${saldo(vv) > 0 && vv.estado !== 'cancelado' ? '<button class="btn gold sm" id="ligaV">Copiar liga de pago para el cliente</button>' : ''}<a class="btn ink sm" style="background:var(--ink);color:var(--ink-fg)" href="${ticketUrl(folio, k)}" target="_blank" rel="noopener">Ver / imprimir ticket</a>${vv.cliente.tel ? `<a class="btn wa sm" href="${waLink(vv.cliente.tel, waTicket)}" target="_blank" rel="noopener">Mandar ticket por WhatsApp</a>` : ''}<button class="btn sm" id="editV">Editar datos del cliente</button><button class="btn sm" id="notaV">Agregar nota</button>${admin() ? '<button class="btn sm" id="elimV" style="color:#b4322b;border-color:#e7b9b4">Eliminar pedido (prueba)</button>' : ''}</div>
             </div>
           </div>
         </div>`;
@@ -1015,6 +1252,8 @@
       $('#enviarEstado').onclick = async () => { try { await guardarSeg({ fechaEntrega: $('#feEnt').value, notaCliente: $('#notaCli').value }); } catch (e) {} enviarEstado(folio, k); };
       const est = $('#estV'); if (est) est.onchange = async () => { try { await api('/api/datos?c=ventas', { accion: 'estado', folio, estado: est.value }); toast('Estado actualizado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       const asg = $('#asigV'); if (asg) asg.onchange = async () => { try { await api('/api/datos?c=ventas', { accion: 'editar', folio, vendedorId: asg.value }); toast('Venta asignada a ' + nombreU(asg.value)); await cargar(); pintar(); } catch (e) { toast(e.message); } };
+      const lg = $('#ligaV'); if (lg) lg.onclick = () => copiarLiga(folio, k);
+      const dsc = $('#descV'); if (dsc) dsc.onclick = () => formDescuento(folio, k);
       const mpb = $('#mpLink'); if (mpb) mpb.onclick = () => {
         const sal = saldo(S.ventas.find(x => x.folio === folio));
         const m3 = modal('Enlace de pago · ' + folio, `<div class="field"><label>¿Por cuánto?</label><input class="input" id="mpMon" type="text" inputmode="decimal" autocomplete="off" min="10" max="${sal}" value="${sal}"></div>
@@ -1092,7 +1331,7 @@
           <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${v.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(v.cliente.tel, msg(v))}">Escribirle</a>` : ''}<button class="btn sm" data-ver="${v.folio}">Ver / cobrar</button>${f.desc ? `<button class="btn sm" data-rec="${v.folio}">Recuperar</button>` : `<button class="btn sm" data-desc="${v.folio}">Descartar</button>`}</div></td></tr>`).join('')}
       </tbody></table>` : `<div class="empty">${f.desc ? 'No hay pedidos descartados.' : 'No hay pedidos sin pago. 🎉'}</div>`}</div>${alPagoHtml}`,
       'Sin pago', 'Pedidos que aún no pagan. No cuentan en ventas; en cuanto registras un pago pasan a Ventas.',
-      `<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button>`);
+      `<button class="btn gold sm" id="nuevaVenta">+ Nuevo pedido</button><button class="btn sm" id="irCot">Cotizar y cobrar</button>`);
     enlazarComunes();
     const q = $('#spq'); q.oninput = () => { f.q = q.value; vistaSinPago(); const i = $('#spq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
     $('#spd').onchange = () => { f.desc = $('#spd').checked; vistaSinPago(); };
@@ -1168,7 +1407,7 @@
         <div class="two">
           <div>
             <div class="box" style="padding:14px 16px"><b style="font-size:16px">${esc(l.nombre || 'Sin nombre')}</b><div class="note">WhatsApp ${l.tel}${l.producto ? ' · Interés: ' + esc(l.producto) : ''}</div>${l.mensaje ? `<div style="margin-top:6px;font-size:13.5px">«${esc(l.mensaje)}»</div>` : ''}
-              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${S.ajustes.waBandeja ? `<button class="btn wa sm" id="abrirChat">Abrir chat en el sistema</button>` : ''}${l.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(l.tel, saludoLead(l))}">WhatsApp externo</a><a class="btn sm" href="tel:${l.tel}">Llamar</a>` : ''}${l.estado !== 'compro' ? `<button class="btn gold sm" id="convertir">Registrar venta</button>` : `<button class="btn sm" id="verVenta">Ver venta ${l.ventaFolio}</button>`}</div></div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${S.ajustes.waBandeja ? `<button class="btn wa sm" id="abrirChat">Abrir chat en el sistema</button>` : ''}${l.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(l.tel, saludoLead(l))}">WhatsApp externo</a><a class="btn sm" href="tel:${l.tel}">Llamar</a>` : ''}${l.estado !== 'compro' ? `<button class="btn gold sm" id="convertir">Registrar venta</button>${sup() ? '' : '<button class="btn sm" id="cotLead">Cotizar y cobrar</button>'}` : `<button class="btn sm" id="verVenta">Ver venta ${l.ventaFolio}</button>`}</div></div>
             ${r ? `<div class="rec-caja${recToca(r) ? ' vencido' : ''}"><div><b>⏰ ${recTxt(r)}</b>${r.texto ? `<span>${esc(r.texto)}</span>` : ''}<small>Recordatorio de ${esc(r.quien || '')} · ${fecha(r.cuando)}</small></div><div class="bts"><button type="button" class="btn gold sm" id="recHecho">✓ Hecho</button><button type="button" class="btn sm" id="recMas" title="Lo pasa al día siguiente a las 10:00">Posponer un día</button><button type="button" class="btn sm" id="recQuitar">Quitar</button></div></div>` : ''}
             <h2 style="font-size:14px;margin:14px 0 6px">Estado del lead</h2>
             <div class="sel-estado">${Object.entries(ESTADO_L).map(([k, t]) => `<button type="button" data-est="${k}" class="${l.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -1210,6 +1449,7 @@
       const rh = $('#recHecho'); if (rh) { rh.onclick = () => recAc({ hecho: true }, '✓ Recordatorio hecho'); $('#recQuitar').onclick = () => recAc({ quitar: true }, 'Recordatorio quitado'); $('#recMas').onclick = () => { const d = new Date(Math.max(Date.now(), new Date(r.cuando))); d.setDate(d.getDate() + 1); if (d.getDay() === 0) d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); recAc({ cuando: d.toISOString() }, 'Recordatorio: ' + recTxt({ cuando: d }).toLowerCase()); }; }
       const as = $('#asig'); if (as) as.onchange = async () => { try { await api('/api/datos?c=leads', { accion: 'asignar', id, vendedorId: as.value }); toast('Reasignado'); await cargar(); pintar(); } catch (e) { toast(e.message); } };
       const cv = $('#convertir'); if (cv) cv.onclick = () => formVenta(l);
+      const cl = $('#cotLead'); if (cl) cl.onclick = () => { COT = cotNueva(l); cotGuardar(); cerrarModal(); if (ruta() === 'cotizar') vistaCotizar(); else location.hash = '#/cotizar'; };
       const vv = $('#verVenta'); if (vv) vv.onclick = () => detalleVenta(l.ventaFolio);
       const ac = $('#abrirChat'); if (ac) ac.onclick = () => { cerrarModal(); waAbrirLead(l); };
       const elL = $('#elimL'); if (elL) elL.onclick = async () => { if (!confirm('¿Eliminar este lead para siempre? Úsalo solo con leads de prueba.')) return; try { await api('/api/datos?c=leads', { accion: 'eliminar', id }); cerrarModal(); toast('Lead eliminado'); await cargar(); render(); } catch (e) { toast(e.message); } };
@@ -2010,7 +2250,7 @@
     if (r !== 'whatsapp') { waStop(); grabCancelar(); }
     // El admin de atención solo entra a Muebles, Leads, WhatsApp y Mi cuenta.
     if (sup() && !SOLO_SUP.includes(r)) { location.replace('#/muebles'); return; }
-    const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: admin() ? vistaCupones : vistaHoy, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
+    const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: sup() ? vistaHoy : vistaCupones, cotizar: sup() ? vistaHoy : vistaCotizar, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
     // La primera vez que se entra a WhatsApp, cargar en segundo plano y re-pintar
     if (r === 'whatsapp' && !S.wa._cargado) { S.wa._cargado = true; waCargarChats().then(() => { if (ruta() === 'whatsapp') vistaWhatsApp(); }); waSync(); }
     (vistas[r] || vistaHoy)();
@@ -2047,7 +2287,7 @@
       if (Date.now() - ultimaCarga > 20000) { try { await cargar(); } catch (e) { return; } }
       revisar();
       const escribiendo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-      if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales' && !waOcupado()) render();
+      if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales' && ruta() !== 'cotizar' && !waOcupado()) render();
     }, 30000);
   })();
 })();

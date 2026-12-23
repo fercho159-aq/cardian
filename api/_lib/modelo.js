@@ -31,6 +31,8 @@ const ORIGENES = ['sitio', 'mercado-pago', 'mercado-libre', 'whatsapp', 'sucursa
 // Orígenes que solo registra el administrador: llegan solos (sitio, Mercado Pago) o él los asigna (Mercado Libre).
 const ORIGENES_ADMIN = ['sitio', 'mercado-pago', 'mercado-libre'];
 
+// Foto de un mueble que no está en el catálogo (venta especial): solo rutas de fotos subidas al sistema.
+const fotoOk = f => typeof f === 'string' && /^img\/tienda\/[\w-]{6,40}\.jpg$/.test(f);
 const precioUnitario = (p, color) => (p.price || 0) + (p.extras && color && p.extras[color] ? p.extras[color] : 0);
 
 // Calcula las líneas y totales de una venta a partir de ids del catálogo (o de líneas libres
@@ -46,7 +48,7 @@ function calcular(lineasIn, envio, opts) {
       const color = l.color && p.tapiz && p.tapiz.includes(l.color) ? l.color : null;
       return { id: p.id, nombre: p.name, color, colorNombre: color ? d.TAPIZ[color].name : '', qty, unit: precioUnitario(p, color), factor: p.factor || 1 };
     }
-    return { id: null, extraId: l.extraId || null, nombre: String(l.nombre || 'Artículo').slice(0, 80), color: null, colorNombre: String(l.colorNombre || '').slice(0, 30), qty, unit: Math.max(0, Math.round(+l.unit || 0)), factor: 1 };
+    return { id: null, extraId: l.extraId || null, nombre: String(l.nombre || 'Artículo').slice(0, 80), color: null, colorNombre: String(l.colorNombre || '').slice(0, 30), qty, unit: Math.max(0, Math.round(+l.unit || 0)), factor: 1, ...(fotoOk(l.foto) ? { foto: l.foto } : {}) };
   }).filter(l => l.nombre);
   const sub = lineas.reduce((s, l) => s + l.unit * l.qty, 0);
   let costoEnvio = 0;
@@ -63,6 +65,23 @@ function calcular(lineasIn, envio, opts) {
   const base = Math.max(0, sub + costoEnvio - descuento);
   const iva = opts && opts.iva ? Math.round(base * TASA_IVA) : 0;
   return { lineas, sub, envio: costoEnvio, descuento, iva, total: base + iva };
+}
+
+// Vuelve a sacar el IVA y el total de una venta ya guardada (cuando se le cambia el descuento).
+function retotalizar(v) {
+  const base = Math.max(0, (v.sub || 0) + (v.costoEnvio || 0) - (v.descuento || 0));
+  v.iva = v.iva > 0 || v.factura || v.conIva ? Math.round(base * TASA_IVA) : 0;
+  v.total = base + v.iva;
+  return v;
+}
+// El lead de una liga de pago queda «Cotizado»; cuando llega el pago pasa a «Compró».
+async function leadCompro(v, quien) {
+  if (!v || !v.liga || !v.leadId || pagado(v) <= 0) return;
+  await store.actualizar('leads', l => {
+    const x = l.find(y => y.id === v.leadId); if (!x || x.estado === 'compro') return;
+    x.estado = 'compro'; x.ventaFolio = v.folio;
+    (x.historial = x.historial || []).push({ cuando: ahora(), quien: quien || 'Sistema', que: 'Compró · pagó el pedido ' + v.folio });
+  });
 }
 
 async function folioNuevo() {
@@ -84,7 +103,8 @@ function llaveTicket(folio) {
 }
 
 function nuevaVenta(datos, usuario) {
-  const c = calcular(datos.lineas, datos.envio, { iva: !!datos.factura });
+  // conIva: la venta lleva IVA aunque todavía no se tengan los datos de la factura (cotización con liga de pago).
+  const c = calcular(datos.lineas, datos.envio, { iva: !!datos.factura || !!datos.conIva });
   const v = {
     folio: datos.folio, creado: ahora(), origen: ORIGENES.includes(datos.origen) ? datos.origen : 'otro',
     sucursal: String(datos.sucursal || '').slice(0, 60), vendedorId: datos.vendedorId || (usuario ? usuario.id : null),
@@ -95,6 +115,10 @@ function nuevaVenta(datos, usuario) {
     pagos: [], estado: 'pendiente', notas: String(datos.notas || '').slice(0, 500), factura: datos.factura ? { razon: String(datos.factura.razon || '').slice(0, 120), rfc: String(datos.factura.rfc || '').slice(0, 13) } : null,
     leadId: datos.leadId || null, mp: null, historial: [{ cuando: ahora(), quien: usuario ? usuario.nombre : 'Sitio web', que: 'Venta creada' }]
   };
+  if (datos.conIva) v.conIva = true;
+  if (datos.liga) v.liga = true; // se creó en «Cotizar y cobrar» para mandarle al cliente su liga de pago
+  const cp = String((datos.envio && datos.envio.cp) || '').replace(/\D/g, '');
+  if (cp.length === 5) v.envio.cp = cp;
   v.estado = estadoPorPago(v);
   return v;
 }
@@ -144,4 +168,4 @@ function marcarSeg(L, paso, quien, hecho = true, auto = false) {
 // ¿El texto que se mandó trae información (una liga o un precio)?
 const esInfo = t => /https?:\/\/|cardianmuebles\.com|\$\s?\d/i.test(String(t || ''));
 
-module.exports = { D, cargarTienda, productosBase, calcular, folioNuevo, pagado, saldo, estadoPorPago, llaveTicket, nuevaVenta, elegirVendedor, nuevoLead, PASOS_SEG, PASO_N, marcarSeg, esInfo, ESTADOS_VENTA, ESTADOS_LEAD, ETAPAS, ORIGENES, ORIGENES_ADMIN };
+module.exports = { D, cargarTienda, productosBase, calcular, retotalizar, leadCompro, folioNuevo, pagado, saldo, estadoPorPago, llaveTicket, nuevaVenta, elegirVendedor, nuevoLead, PASOS_SEG, PASO_N, marcarSeg, esInfo, ESTADOS_VENTA, ESTADOS_LEAD, ETAPAS, ORIGENES, ORIGENES_ADMIN };

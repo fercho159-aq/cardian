@@ -54,12 +54,13 @@ async function describir(col, b, out) {
   const us = await A.usuarios(); const nom = id => (us.find(x => x.id === id) || {}).nombre || 'sin vendedor';
   if (col === 'ventas') {
     const v = out.venta || {}; const f = v.folio || b.folio || ''; const cli = (v.cliente || {}).nombre || 'cliente';
-    if (ac === 'crear') return ['Venta', 'Registró el pedido ' + f + ' de ' + cli + ' por ' + pesos(v.total) + ' · vendedor: ' + nom(v.vendedorId), f];
+    if (ac === 'crear') return ['Venta', (v.liga ? 'Hizo la liga de pago del pedido ' : 'Registró el pedido ') + f + ' de ' + cli + ' por ' + pesos(v.total) + ' · vendedor: ' + nom(v.vendedorId), f];
     if (ac === 'abonar') return ['Venta', 'Registró un pago de ' + pesos(b.monto) + ' (' + (b.metodo || 'efectivo') + ') en el pedido ' + f + ' de ' + cli, f];
     if (ac === 'quitarPago') return ['Venta', 'Quitó un pago del pedido ' + f + ' de ' + cli, f];
     if (ac === 'etapa') return ['Venta', b.etapa ? 'Pedido ' + f + ' de ' + cli + ': ' + (ETAPA_N[b.etapa] || b.etapa) : 'Actualizó la fecha o la nota de entrega del pedido ' + f, f];
     if (ac === 'estado') return ['Venta', 'Pedido ' + f + ' de ' + cli + ': estado de pago «' + b.estado + '»', f];
     if (ac === 'editar') return ['Venta', b.vendedorId !== undefined && !b.cliente ? 'Asignó el pedido ' + f + ' de ' + cli + ' a ' + nom(v.vendedorId) : 'Editó los datos del pedido ' + f + ' de ' + cli, f];
+    if (ac === 'descuento') return ['Venta', (v.descuento ? 'Puso descuento de ' + pesos(v.descuento) : 'Quitó el descuento') + ' en el pedido ' + f + ' de ' + cli + ' · total ' + pesos(v.total), f];
     if (ac === 'nota') return ['Venta', 'Nota en el pedido ' + f + ': ' + String(b.texto || '').slice(0, 200), f];
     if (ac === 'eliminar') return ['Venta', 'Eliminó el pedido ' + b.folio, b.folio];
   }
@@ -150,7 +151,8 @@ async function manejar(req, res) {
     const extras = (await store.get('modelos', [])).filter(m => m.activo !== false);
     out.catalogo = { productos: M.D().products.map(p => ({ id: p.id, nombre: p.name, precio: p.price || 0, cat: p.cat, tapiz: p.tapiz || [] })), tapiz: M.D().TAPIZ, estados: M.D().states, estadosVenta: M.ESTADOS_VENTA, estadosLead: M.ESTADOS_LEAD, origenes: M.ORIGENES, extras, tienda };
     if (esAdmin(u)) out.catalogo.bitacoraTienda = (await store.get('bitacoraTienda', [])).slice(0, 80);
-    if (esAdmin(u)) out.cupones = (await store.get('cupones', [])).map(x => ({ ...x, estado: CU.estado(x) }));
+    // Cupones: el administrador ve todos; el vendedor, los que él creó.
+    if (esAdmin(u) || u.rol === 'vendedor') out.cupones = (await store.get('cupones', [])).filter(x => esAdmin(u) || x.creadoPorId === u.id).map(x => ({ ...x, estado: CU.estado(x) }));
     if (c === 'todo' || c === 'respuestas') out.respuestas = (await respuestas()).filter(r => RR.visible(r, u));
     return ok(res, out);
   }
@@ -175,7 +177,12 @@ async function manejar(req, res) {
       if (b.notaCliente) v.notaCliente = String(b.notaCliente).slice(0, 240);
       if (b.pagoInicial && +b.pagoInicial.monto > 0) { v.pagos.push({ id: id(6), cuando: ahora(), monto: Math.round(+b.pagoInicial.monto), metodo: String(b.pagoInicial.metodo || 'efectivo'), ref: String(b.pagoInicial.ref || '').slice(0, 60), quien: u.nombre }); v.estado = M.estadoPorPago(v); }
       await store.actualizar('ventas', l => { l.unshift(v); });
-      if (v.leadId) await store.actualizar('leads', l => { const x = l.find(y => y.id === v.leadId); if (x) { x.estado = 'compro'; x.ventaFolio = folio; hist(x, u.nombre, 'Compró · venta ' + folio); } });
+      // Con liga de pago el lead queda «Cotizado» hasta que llegue el pago; una venta registrada a mano es «Compró».
+      if (v.leadId) await store.actualizar('leads', l => {
+        const x = l.find(y => y.id === v.leadId); if (!x) return;
+        if (v.liga && !M.pagado(v)) { if (x.estado !== 'compro') x.estado = 'cotizado'; hist(x, u.nombre, 'Se le hizo liga de pago · pedido ' + folio + ' por ' + pesos(v.total)); }
+        else { x.estado = 'compro'; x.ventaFolio = folio; hist(x, u.nombre, 'Compró · venta ' + folio); }
+      });
       return ok(res, { venta: v, k: M.llaveTicket(folio) });
     }
     if (ac === 'eliminar') {
@@ -221,14 +228,26 @@ async function manejar(req, res) {
       if (b.notas !== undefined) v.notas = String(b.notas).slice(0, 500);
       if (b.envio) v.envio = { ...v.envio, ...{ tipo: b.envio.tipo === 'domicilio' ? 'domicilio' : 'bodega', estado: String(b.envio.estado || ''), direccion: String(b.envio.direccion || '').slice(0, 240) } };
       if (esAdmin(u) && b.vendedorId !== undefined && (b.vendedorId || null) !== (v.vendedorId || null)) { const nv = (await A.usuarios()).find(x => x.id === b.vendedorId); v.vendedorId = nv ? nv.id : null; hist(v, u.nombre, nv ? 'Asignada a ' + nv.nombre : 'Sin vendedor'); }
-      if (b.lineas && esAdmin(u)) { const cal = M.calcular(b.lineas, { tipo: v.envio.tipo, estado: v.envio.estado, costo: b.costoEnvio ?? v.costoEnvio, descuento: b.descuento ?? v.descuento }, { iva: !!v.factura }); Object.assign(v, { lineas: cal.lineas, sub: cal.sub, costoEnvio: cal.envio, descuento: cal.descuento, iva: cal.iva, total: cal.total }); v.estado = M.estadoPorPago(v); }
+      if (b.lineas && esAdmin(u)) { const cal = M.calcular(b.lineas, { tipo: v.envio.tipo, estado: v.envio.estado, costo: b.costoEnvio ?? v.costoEnvio, descuento: b.descuento ?? v.descuento }, { iva: !!v.factura || !!v.conIva }); Object.assign(v, { lineas: cal.lineas, sub: cal.sub, costoEnvio: cal.envio, descuento: cal.descuento, iva: cal.iva, total: cal.total }); v.estado = M.estadoPorPago(v); }
       if (b.cliente || b.sucursal !== undefined || b.notas !== undefined || b.envio || b.lineas) hist(v, u.nombre, 'Editó la venta');
+    } else if (ac === 'descuento') {
+      // Descuento a mano (el administrador o el vendedor del pedido) mientras no esté pagado completo.
+      if (v.estado === 'cancelado') return error(res, 400, 'Este pedido está cancelado');
+      if (v.cupon) return error(res, 400, 'Este pedido ya usa el cupón ' + v.cupon.codigo + '. No se le puede poner otro descuento.');
+      const bruto = (v.sub || 0) + (v.costoEnvio || 0), d = Math.max(0, Math.round(+b.monto || 0)), antes = v.descuento || 0;
+      if (d > bruto) return error(res, 400, 'El descuento no puede ser mayor que el pedido (' + pesos(bruto) + ')');
+      const nuevo = M.retotalizar({ ...v, descuento: d });
+      if (nuevo.total < M.pagado(v)) return error(res, 400, 'Con ese descuento el total (' + pesos(nuevo.total) + ') queda por debajo de lo que ya pagó el cliente (' + pesos(M.pagado(v)) + ')');
+      Object.assign(v, { descuento: d, iva: nuevo.iva, total: nuevo.total }); v.estado = M.estadoPorPago(v);
+      const motivo = String(b.motivo || '').replace(/[<>]/g, '').trim().slice(0, 80);
+      hist(v, u.nombre, (d ? (antes ? 'Cambió el descuento de ' + pesos(antes) + ' a ' + pesos(d) : 'Puso descuento de ' + pesos(d)) : 'Quitó el descuento de ' + pesos(antes)) + (motivo ? ' · ' + motivo : '') + ' · total ' + pesos(v.total));
     } else if (ac === 'nota') {
       hist(v, u.nombre, 'Nota: ' + String(b.texto || '').slice(0, 300));
     } else return error(res, 400, 'Acción desconocida');
     await store.set('ventas', ventas);
     // Pedido de la página web pagado por fuera de Mercado Pago (transferencia, efectivo): también se le avisa a Meta.
     if (ac === 'abonar') await require('./_lib/meta').avisarCompra(v);
+    if (ac === 'abonar') await M.leadCompro(v, u.nombre);
     const { rastreo, ...vv } = v;
     return ok(res, { venta: vv, k: M.llaveTicket(v.folio) });
   }
@@ -483,16 +502,18 @@ async function manejar(req, res) {
 
   // ───── Cupones de descuento de la tienda. Solo el administrador. ─────
   if (c === 'cupones') {
-    if (!esAdmin(u)) return error(res, 403, 'Solo el administrador maneja los cupones');
+    // El vendedor crea cupones y solo puede cambiar, pausar o borrar los suyos. El administrador maneja todos.
+    if (!esAdmin(u) && u.rol !== 'vendedor') return error(res, 403, 'No tienes permiso para manejar cupones');
+    const mio = x => esAdmin(u) || x.creadoPorId === u.id;
     const lista = await store.get('cupones', []);
     if (ac === 'crear' && +b.cantidad > 1) {
       // Lote de códigos únicos: cada código sirve una sola vez (para repartir uno por cliente).
       let datos; try { datos = CU.normalizar({ ...b, uso: 'unico' }, M.D()); } catch (e) { return error(res, 400, e.message); }
-      const cantidad = Math.min(500, Math.round(+b.cantidad));
+      const cantidad = Math.min(esAdmin(u) ? 500 : 100, Math.round(+b.cantidad));
       const lote = (CU.norm(b.prefijo) || 'CARDIAN').slice(0, 14);
       if (lista.some(x => x.lote === lote)) return error(res, 409, 'Ya existe un lote con ese prefijo. Usa otro (ej. ' + lote + '2).');
       const usados = new Set(lista.map(x => x.codigo)), nuevos = [];
-      while (nuevos.length < cantidad) { const codigo = CU.generar(lote, 5); if (!usados.has(codigo)) { usados.add(codigo); nuevos.push({ codigo, ...datos, lote, usos: 0, pedidos: 0, creado: ahora(), creadoPor: u.nombre }); } }
+      while (nuevos.length < cantidad) { const codigo = CU.generar(lote, 5); if (!usados.has(codigo)) { usados.add(codigo); nuevos.push({ codigo, ...datos, lote, usos: 0, pedidos: 0, creado: ahora(), creadoPor: u.nombre, creadoPorId: u.id }); } }
       lista.unshift(...nuevos); await store.set('cupones', lista);
       return ok(res, { cupon: { ...nuevos[0], estado: CU.estado(nuevos[0]) }, lote, cantidad, codigos: nuevos.map(x => x.codigo) });
     }
@@ -502,13 +523,14 @@ async function manejar(req, res) {
       if (!codigo) { do { codigo = CU.generar(b.prefijo); } while (lista.some(x => x.codigo === codigo)); }
       if (codigo.length < 4) return error(res, 400, 'El código debe tener al menos 4 letras o números');
       if (lista.some(x => x.codigo === codigo)) return error(res, 409, 'Ya existe un cupón con ese código');
-      const cup = { codigo, ...datos, usos: 0, pedidos: 0, creado: ahora(), creadoPor: u.nombre };
+      const cup = { codigo, ...datos, usos: 0, pedidos: 0, creado: ahora(), creadoPor: u.nombre, creadoPorId: u.id };
       lista.unshift(cup); await store.set('cupones', lista);
       return ok(res, { cupon: { ...cup, estado: CU.estado(cup) } });
     }
     // Acciones sobre un lote completo de códigos únicos (pausar, editar condiciones, diseño, eliminar).
     if (b.lote) {
       const del = lista.filter(x => x.lote === b.lote); if (!del.length) return error(res, 404, 'No existe ese lote');
+      if (!del.every(mio)) return error(res, 403, 'Ese lote lo creó otra persona. Pídele al administrador que lo cambie.');
       if (ac === 'editar') {
         let datos = null; if (!b.soloEstado) { try { datos = CU.normalizar({ ...b, uso: 'unico' }, M.D()); } catch (e) { return error(res, 400, e.message); } }
         del.forEach(x => { if (datos) Object.assign(x, datos); else x.activo = b.activo !== false; x.editado = ahora(); x.editadoPor = u.nombre; });
@@ -521,6 +543,7 @@ async function manejar(req, res) {
       return ok(res, { ok: true, cupon: { ...del[0], estado: CU.estado(del[0]) }, lote: b.lote, cantidad: del.length });
     }
     const cup = lista.find(x => x.codigo === CU.norm(b.codigo)); if (!cup) return error(res, 404, 'No existe ese cupón');
+    if (!mio(cup)) return error(res, 403, 'Ese cupón lo creó otra persona. Pídele al administrador que lo cambie.');
     if (ac === 'diseno') { cup.diseno = CU.normalizarDiseno(b.diseno); await store.set('cupones', lista); return ok(res, { cupon: { ...cup, estado: CU.estado(cup) } }); }
     if (ac === 'editar') {
       if (b.soloEstado) cup.activo = b.activo !== false;

@@ -50,6 +50,36 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 .box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
 .box h2{font-size:15px;margin:0 0 12px;font-weight:600}
 .two{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}
+/* Cotizar y cobrar: mueble con foto, envío, descuento, IVA y liga de pago */
+.cot{grid-template-columns:1.5fr 1fr}
+.cot .box{margin-bottom:14px}
+.cot-item{display:grid;grid-template-columns:132px 1fr;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.cot-item:first-child{border-top:0;padding-top:0}
+.cot-item .field{margin-bottom:0}
+.cot-foto{position:relative;width:132px;height:132px}
+.cot-foto img{width:100%;height:100%;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
+.cot-foto .x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(13,12,10,.72);color:#fff;font-size:17px;line-height:1;cursor:pointer}
+.cot-sube{width:100%;height:100%;border:1.5px dashed var(--line);border-radius:10px;background:var(--surface-2);color:var(--muted);font-family:inherit;font-size:12.5px;line-height:1.35;cursor:pointer;display:grid;place-items:center;align-content:center;gap:6px;padding:8px;text-align:center}
+.cot-sube:hover{border-color:var(--gold);color:var(--fg)}
+.cot-sube svg{width:28px;height:28px}
+.cot-quita{grid-column:1/-1;justify-self:start;border:0;background:none;color:#b4322b;font-family:inherit;font-size:12.5px;cursor:pointer;padding:0}
+.cot-exp{font-size:12.5px;color:var(--muted);background:var(--surface-2);border-radius:8px;padding:10px 12px;margin-top:12px;line-height:1.55}
+.cot-exp b{color:var(--fg);font-weight:600}
+.cot-desc{display:flex;gap:8px;align-items:center}
+.cot-desc .input{flex:1;min-width:0}
+.cot-desc .sel-estado{flex-wrap:nowrap}
+.cot-lado{position:sticky;top:16px}
+.cot-calc .cot-l{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:3px 0}
+.cot-calc .totales small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.cot-calc .totales .desc span:last-child{color:var(--ok)}
+.cot-url{display:flex;gap:8px;margin:12px 0}
+.cot-url .input{flex:1;min-width:0;font-size:13px}
+.cot-acc{display:flex;gap:8px;flex-wrap:wrap}
+.cot-msg{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:13px;background:var(--surface-2);border-radius:8px;padding:12px 14px;margin:14px 0 0;color:var(--fg)}
+.link{border:0;background:none;color:var(--gold-deep);font-family:inherit;font-size:inherit;text-decoration:underline;cursor:pointer;padding:0}
+.venta-mini{width:38px;height:38px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:8px}
+@media (max-width:980px){.cot{grid-template-columns:1fr}.cot-lado{position:static}}
+@media (max-width:560px){.cot-item{grid-template-columns:1fr}.cot-foto{width:100%;height:190px}.cot-url{flex-direction:column}}
 .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
 .filters .input{width:auto;min-width:150px;padding:9px 12px;font-size:13px}
 .filters .buscar{min-width:220px}

@@ -19,8 +19,10 @@ function origen(req) {
   return proto + '://' + host;
 }
 // Crea la preferencia de pago de una venta. El monto sale del total ya calculado en el servidor.
-async function crearPreferencia(v, req) {
+// opts.volver: 'pago' regresa al cliente a su liga de pago (/pago); si no, a la página de gracias del sitio.
+async function crearPreferencia(v, req, opts) {
   const base = origen(req);
+  const volver = opts && opts.volver === 'pago' ? 'pago' : 'gracias';
   const k = M.llaveTicket(v.folio);
   const items = v.lineas.map(l => ({ id: l.id || 'manual', title: l.nombre + (l.colorNombre ? ' · ' + l.colorNombre : ''), quantity: l.qty, unit_price: l.unit, currency_id: 'MXN' }));
   if (v.costoEnvio) items.push({ id: 'envio', title: 'Envío y armado', quantity: 1, unit_price: v.costoEnvio, currency_id: 'MXN' });
@@ -36,7 +38,7 @@ async function crearPreferencia(v, req) {
   const body = {
     items, external_reference: v.folio, statement_descriptor: 'CARDIAN MUEBLES',
     payer: { name: v.cliente.nombre, email: v.cliente.email || undefined, phone: v.cliente.tel ? { area_code: '52', number: v.cliente.tel } : undefined },
-    back_urls: { success: `${base}/gracias?f=${v.folio}&k=${k}&mp=ok`, pending: `${base}/gracias?f=${v.folio}&k=${k}&mp=pendiente`, failure: `${base}/gracias?f=${v.folio}&k=${k}&mp=error` },
+    back_urls: { success: `${base}/${volver}?f=${v.folio}&k=${k}&mp=ok`, pending: `${base}/${volver}?f=${v.folio}&k=${k}&mp=pendiente`, failure: `${base}/${volver}?f=${v.folio}&k=${k}&mp=error` },
     auto_return: 'approved', notification_url: base.startsWith('https') ? `${base}/api/mp-webhook` : undefined,
     payment_methods: { installments: 12 }, metadata: { folio: v.folio }
   };
@@ -72,6 +74,8 @@ async function aplicarPago(p) {
   if (nuevo && afectada) await require('./bitacora').anotar('Mercado Pago', 'Venta', 'Pago aprobado de $' + Math.round(p.transaction_amount).toLocaleString('es-MX') + ' en el pedido ' + afectada.folio + ' de ' + ((afectada.cliente || {}).nombre || 'cliente'), afectada.folio);
   // Pedido de la página web pagado: se le avisa a Meta para medir qué anuncios traen ventas (una vez por folio).
   if (nuevo && afectada) await require('./meta').avisarCompra(afectada);
+  // Pedido hecho con liga de pago a partir de un lead: el lead pasa a «Compró».
+  if (nuevo && afectada) await M.leadCompro(afectada, 'Mercado Pago').catch(() => {});
   return afectada;
 }
 // Valida la firma x-signature del webhook (si hay MP_WEBHOOK_SECRET configurado).
