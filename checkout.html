@@ -80,6 +80,9 @@
   .review .edit{font-size:12px;color:var(--gold-deep);margin-left:8px}
   .secure{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:12px}
   .secure svg{width:16px;height:16px;color:var(--ok)}
+  .fallo{border:1px solid #e3b7b3;background:#fdf3f2;border-radius:6px;padding:16px;margin-top:18px;font-size:14px;color:#3a2422}
+  .fallo b{display:block;font-size:16px;margin-bottom:4px}
+  .fallo p{margin:0 0 12px}
   label.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);margin-top:14px}
   label.chk input{accent-color:var(--gold-deep);margin-top:3px}
   @media (max-width:560px){
@@ -171,6 +174,7 @@
       <div class="extras"><button type="button" class="lnk" id="cupAbrir">¿Tienes un cupón?</button><label class="chk"><input type="checkbox" id="invoice" ${o.invoice ? 'checked' : ''}> Necesito factura <span style="color:var(--gold-deep)">(se agrega IVA 16 %)</span></label></div>
       <div id="inv" class="mini" ${o.invoice ? '' : 'hidden'}>Tus datos fiscales te los pedimos por WhatsApp al confirmar tu pedido.</div>
       <div class="field" id="cupBox" ${o.cupon || C.cuponPendiente() ? '' : 'hidden'} style="margin-top:12px"><label for="cupIn">Cupón de descuento</label><div style="display:flex;gap:8px"><input class="input" id="cupIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Escribe tu código" value="${o.cupon ? o.cupon.codigo : ''}" style="text-transform:uppercase"><button type="button" class="btn ghost sm" id="cupOk">Aplicar</button></div><div id="cupMsg" style="font-size:13px;margin-top:6px"></div></div>
+      <div class="fallo" id="fallo" role="alert" tabindex="-1" hidden></div>
       <div class="actions"><a class="btn ghost sm" href="/carrito">← Volver al carrito</a><button type="button" class="btn gold" id="confirm">Pagar con Mercado Pago</button></div>
       <p class="legal"><img src="/img/mercado-pago.png" alt="Mercado Pago">Pagas en Mercado Pago con tarjeta (a meses según tu tarjeta), OXXO o saldo. Al pagar aceptas los <a href="/terminos">términos de compra</a> y el <a href="/privacidad">aviso de privacidad</a>.</p></div>`;
     $('#cupAbrir').onclick = () => { const b = $('#cupBox'); b.hidden = !b.hidden; if (!b.hidden) $('#cupIn').focus(); };
@@ -197,7 +201,8 @@
       const carrito = lines.map(l => l.qty + ' × ' + l.p.name + (l.tapiz && D.TAPIZ[l.tapiz] ? ' (' + D.TAPIZ[l.tapiz].name + ')' : '')).join(', ')
         + ' · ' + (o.delivery === 'store' ? 'Recoger en bodega' : 'Envío a ' + o.state) + ' · Total ' + fmt(c.total);
       avisando = fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-        body: JSON.stringify({ paso: 'pago', nombre, tel, producto: lines[0].p.name, carrito, total: c.total }) }).catch(() => {});
+        body: JSON.stringify({ paso: 'pago', nombre, tel, producto: lines[0].p.name, carrito, total: c.total }) })
+        .then(r => { if (r.status >= 500) throw 0; }).catch(() => { try { sessionStorage.removeItem('cardian_pago_aviso'); } catch (e) {} }); // no se guardó: se vuelve a intentar después
     };
     let tAviso; const programar = () => { clearTimeout(tAviso); tAviso = setTimeout(avisarPago, 4000); };
     ['name', 'phone'].forEach(k => { $('#' + k).addEventListener('input', programar); $('#' + k).addEventListener('change', avisarPago); });
@@ -223,7 +228,23 @@
     // el descuento de un cupón de envío gratis depende del estado: se vuelve a calcular al cambiar la entrega
     const recupon = () => { if (o.cupon) aplicarCupon(true); };
     $('#invoice').onchange = e => { o.invoice = e.target.checked; $('#inv').hidden = !o.invoice; save(); summary(); };
+    // El pedido no se pudo guardar: se dice claro, el carrito se queda y se ofrece mandarlo por WhatsApp.
+    const pedidoWa = () => {
+      const c = calc(), v = k => ($('#' + k) ? $('#' + k).value.trim() : '');
+      return C.wa(['Hola, quise hacer mi pedido en la página y no se pudo completar. Es este:',
+        ...lines.map(l => '• ' + l.qty + ' × ' + l.p.name + (l.tapiz && D.TAPIZ[l.tapiz] ? ' (' + D.TAPIZ[l.tapiz].name + ')' : '') + (l.mech ? ' · ' + l.mech : '')),
+        o.delivery === 'store' ? 'Entrega: recoger en bodega' : 'Entrega: envío a ' + o.state + (v('cp') ? ', C.P. ' + v('cp') : ''),
+        o.cupon ? 'Cupón: ' + o.cupon.codigo : '', o.invoice ? 'Necesito factura' : '',
+        'Total en la página: ' + fmt(c.total) + (o.invoice ? ' con IVA' : ' sin IVA'), v('name') ? 'Mi nombre: ' + v('name') : ''].filter(Boolean).join('\n'));
+    };
+    const noSeGuardo = () => {
+      const f = $('#fallo');
+      f.innerHTML = '<b>No pudimos registrar tu pedido</b><p>No se te hizo ningún cargo y tu carrito sigue aquí. Intenta de nuevo o mándanos tu pedido por WhatsApp y lo terminamos contigo.</p><a class="btn wa sm" id="falloWa" target="_blank" rel="noopener" href="' + pedidoWa().replace(/"/g, '&quot;') + '">Enviar mi pedido por WhatsApp</a>';
+      $('#falloWa').addEventListener('click', e => { e.currentTarget.href = pedidoWa(); }); // por si corrigió algún dato
+      f.hidden = false; f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center', behavior: C.reduceMotion ? 'auto' : 'smooth' });
+    };
     $('#confirm').onclick = async () => {
+      $('#fallo').hidden = true;
       ['name', 'phone', 'street', 'cp'].forEach(k => { const el = $('#' + k); if (el) o[k] = el.value.trim(); });
       let ok = true; const bad = (k, m) => { const el = $('#' + k); el.classList.add('err'); $('#err-' + k).textContent = m; $('#err-' + k).hidden = false; if (ok) el.focus(); ok = false; };
       $$('.input').forEach(e => e.classList.remove('err')); $$('.err-msg').forEach(e => e.hidden = true);
@@ -246,12 +267,12 @@
           // Lo que ya no se pide aquí queda anotado para que el asesor lo pida por WhatsApp.
           notas: [o.delivery === 'ship' && !o.street ? 'Falta la calle y colonia: pedirla por WhatsApp' : '', o.invoice ? 'Pidió factura: pedir datos fiscales por WhatsApp' : ''].filter(Boolean).join(' · '),
           factura: o.invoice ? { razon: 'Datos fiscales por confirmar', rfc: '' } : null }) });
-        const j = await r.json(); if (r.ok) srv = j; else if (r.status >= 400 && r.status < 500) rechazo = j.error || 'No se pudo registrar el pedido'; else C.toast(j.error || 'No se pudo registrar el pedido');
+        const j = await r.json(); if (r.ok) srv = j; else if (r.status >= 400 && r.status < 500) rechazo = j.error || 'No se pudo registrar el pedido';
       } catch (e) {}
       // El sistema rechazó el pedido (cupón vencido, producto que ya no está, datos incompletos): no se sigue al pago.
       if (rechazo) { pagando = false; C.toast(rechazo); btn.disabled = false; btn.textContent = 'Pagar con Mercado Pago'; if (/cup[oó]n/i.test(rechazo)) { o.cupon = null; save(); summary(); const mm = $('#cupMsg'); if (mm) mm.innerHTML = '<span style="color:#b4322b">' + rechazo.replace(/</g, '&lt;') + '</span>'; } return; }
-      // Si el sistema no responde, el pedido sigue con un folio provisional para no frenar al cliente.
-      if (!srv) srv = { folio: 'CM-' + String(Math.floor(100000 + Math.random() * 899999)), k: null, provisional: true };
+      // El sistema no respondió: el pedido NO quedó guardado. No se inventa un folio ni se vacía el carrito.
+      if (!srv || !srv.folio) { pagando = false; btn.disabled = false; btn.textContent = 'Intentar de nuevo'; noSeGuardo(); return; }
       const done = { ...o, num: srv.folio, k: srv.k, mpUrl: srv.mpUrl || null, mpError: srv.mpError || null, lines: lines.map(l => ({ id: l.id, name: l.p.name, qty: l.qty, unit: l.unit, tapiz: l.tapiz ? D.TAPIZ[l.tapiz].name : '', mech: l.mech || '' })), totals: calc(), when: new Date().toISOString() };
       try { sessionStorage.setItem('cardian_done', JSON.stringify(done)); } catch (e) {}
       // Pedido registrado y en camino a Mercado Pago. La venta (purchase) se mide en /gracias, ya pagada.
