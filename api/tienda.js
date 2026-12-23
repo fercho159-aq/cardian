@@ -34,7 +34,8 @@ C.aplicarTienda(${JSON.stringify(regs).replace(/</g, '\\u003c')});}catch(e){}})(
     if (!b64) return error(res, 404, 'No existe esa foto');
     res.statusCode = 200;
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); // cada foto nueva tiene id nuevo
+    // Cada foto nueva tiene id nuevo. Con s-maxage la guarda la CDN: sale de la base una vez, no una por visitante.
+    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
     return res.end(Buffer.from(b64, 'base64'));
   }
 

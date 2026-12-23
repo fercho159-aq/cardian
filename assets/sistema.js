@@ -123,8 +123,10 @@
     if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
     return j;
   }
+  let ultimaCarga = 0; // cuándo se trajo todo por última vez, para no pedirlo dos veces seguidas
   async function cargar() {
     const d = await api('/api/datos?c=todo');
+    ultimaCarga = Date.now();
     Object.assign(S, { ventas: d.ventas, leads: d.leads, usuarios: d.usuarios, sucursales: d.sucursales, ajustes: d.ajustes || {}, catalogo: d.catalogo, yo: d.yo, accesos: d.accesos || [], eliminados: d.eliminados || [], cupones: d.cupones || [], respuestas: d.respuestas || [] });
     if (window.CARDIAN && window.CARDIAN.aplicarTienda && d.catalogo) window.CARDIAN.aplicarTienda(d.catalogo.tienda || []);
   }
@@ -1393,6 +1395,7 @@
     clearInterval(waTimers.msgs);
     waTimers.msgs = setInterval(async () => {
       if (ruta() !== 'whatsapp' || !S.wa.activo) { clearInterval(waTimers.msgs); return; }
+      if (document.hidden) return; // nadie lo está viendo: se pone al día al volver a la pestaña
       await waCargarMensajes(S.wa.activo);
       const esc2 = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
       const l = S.wa.mensajes || []; if (l.length + '|' + ((l[l.length - 1] || {}).id || '') !== S.wa.pintado && !esc2 && !waOcupado()) vistaWhatsApp();
@@ -1673,8 +1676,10 @@
     $$('[data-qe]').forEach(b => b.onclick = () => { m.cerrar(); formRespuesta(S.respuestas.find(x => x.id === b.dataset.qe)); });
   }
 
+  let ultimaSync = 0;
   async function waSync() {
-    try { await api('/api/wa-sync', {}); await cargar(); } catch (e) { /* throttled o VPS caído */ }
+    ultimaSync = Date.now();
+    try { const r = await api('/api/wa-sync', {}); if (r.creados || r.actualizados || Date.now() - ultimaCarga > 28000) await cargar(); } catch (e) { /* throttled o VPS caído */ }
   }
   const waAvatar = jid => `/api/wa-avatar?jid=${encodeURIComponent(jid)}`; // (opcional, no implementado: usamos iniciales)
   const waIniciales = s => { const p = (s || '?').trim().split(/\s+/).map(x => x[0]).filter(Boolean).slice(0, 2).join(''); return (p || '?').toUpperCase(); };
@@ -1989,6 +1994,8 @@
     clearInterval(waTimers.lista);
     waTimers.lista = setInterval(async () => {
       if (ruta() !== 'whatsapp') { waStop(); return; }
+      // Escondida solo sincroniza una vez por minuto: así los chats nuevos se siguen dando de alta como clientes.
+      if (document.hidden) { if (Date.now() - ultimaSync > 58000) await waSync(); return; }
       await Promise.all([waCargarChats(), waSync()]);
       const escribiendo = document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName);
       if (!escribiendo && !waOcupado()) vistaWhatsApp();
@@ -2035,7 +2042,9 @@
     setInterval(async () => {
       if (++vueltas % 4 === 0 && await actualizarSiHayVersion(false)) return;
       if (!S.yo) return;
-      try { await cargar(); } catch (e) { return; }
+      // Con la pestaña escondida basta una vez por minuto (para avisar de leads nuevos).
+      if (document.hidden && Date.now() - ultimaCarga < 58000) return;
+      if (Date.now() - ultimaCarga > 20000) { try { await cargar(); } catch (e) { return; } }
       revisar();
       const escribiendo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
       if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales' && !waOcupado()) render();
