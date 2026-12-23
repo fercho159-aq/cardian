@@ -141,7 +141,7 @@ function cotizacionDe(b) {
   return {
     cliente: { nombre: txt(cli.nombre, 80), tel: String(cli.tel || '').replace(/\D/g, '').slice(-10) }, leadId: b.leadId ? String(b.leadId).slice(0, 40) : null,
     items, entrega: dom ? 'domicilio' : 'bodega', cp: dom ? String(b.cp || '').replace(/\D/g, '').slice(0, 5) : '', estado: dom ? txt(b.estado, 40) : '', dir: dom ? txt(b.dir, 240) : '',
-    envioManual: dom && !!b.envioManual, descTipo: b.descTipo === 'porcentaje' ? 'porcentaje' : 'monto', descValor: Math.max(0, Math.min(1e7, +b.descValor || 0)),
+    envioManual: dom && !!b.envioManual, descTipo: b.descTipo === 'porcentaje' ? 'porcentaje' : 'monto', descBase: b.descTipo === 'porcentaje' && b.descBase === 'todo' ? 'todo' : 'muebles', descValor: Math.max(0, Math.min(1e7, +b.descValor || 0)),
     iva, nota: txt(b.nota, 240), fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? String(b.fecha) : '',
     sub, costoEnvio, descuento, ivaMonto, total: sub + costoEnvio - descuento + ivaMonto
   };

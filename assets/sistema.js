@@ -899,7 +899,7 @@
   const COT_PIEZA_N = { '0.6': 'chica', '0.8': 'mediana', '1': 'estándar', '1.2': 'grande' };
   const COT_LLAVE = 'cardian_cotizacion';
   const cotItem = () => ({ nombre: '', color: '', unit: '', qty: 1, factor: '1', foto: '', fotoData: '' });
-  const cotNueva = lead => ({ items: [cotItem()], nombre: lead ? lead.nombre || '' : '', tel: lead ? lead.tel || '' : '', leadId: lead ? lead.id : null, entrega: 'domicilio', cp: '', estado: '', dir: '', envio: '', envioManual: false, descTipo: 'monto', desc: '', iva: false, nota: '', fecha: '', cotId: null, cotHuella: '', cotCliente: '', hecho: null });
+  const cotNueva = lead => ({ items: [cotItem()], nombre: lead ? lead.nombre || '' : '', tel: lead ? lead.tel || '' : '', leadId: lead ? lead.id : null, entrega: 'domicilio', cp: '', estado: '', dir: '', envio: '', envioManual: false, descTipo: 'monto', descBase: 'muebles', desc: '', iva: false, nota: '', fecha: '', cotId: null, cotHuella: '', cotCliente: '', hecho: null });
   // La cotización en curso se guarda en esta pestaña: no se pierde si el sistema se actualiza o se recarga la página.
   let COT = null;
   try { const g = JSON.parse(sessionStorage.getItem(COT_LLAVE) || 'null'); if (g && Array.isArray(g.items) && g.items.length) COT = g; } catch (e) { /* sin almacenamiento */ }
@@ -923,9 +923,12 @@
     const envCalc = Math.round(piezas.reduce((s, p) => s + p.costo, 0));
     const envio = !dom ? 0 : c.envioManual ? Math.max(0, Math.round(num(c.envio))) : envCalc;
     const dv = Math.max(0, num(c.desc));
-    const desc = Math.min(sub + envio, Math.round(c.descTipo === 'porcentaje' ? sub * Math.min(100, dv) / 100 : dv));
+    // El % puede ser solo sobre los muebles o sobre todo el pedido (muebles + envío). Como el IVA se saca después del
+    // descuento, «sobre todo» baja también el IVA y el total final queda con ese mismo % menos.
+    const descTodo = c.descTipo === 'porcentaje' && c.descBase === 'todo', descSobre = descTodo ? sub + envio : sub;
+    const desc = Math.min(sub + envio, Math.round(c.descTipo === 'porcentaje' ? descSobre * Math.min(100, dv) / 100 : dv));
     const base = Math.max(0, sub + envio - desc), iva = Math.round(base * 0.16);
-    return { items, sub, dom, tarifa, piezas, envCalc, envio, desc, base, iva, total: base + (c.iva ? iva : 0), sinIva: base, conIva: base + iva };
+    return { items, sub, dom, tarifa, piezas, envCalc, envio, desc, descTodo, descSobre, base, iva, total: base + (c.iva ? iva : 0), sinIva: base, conIva: base + iva };
   }
   // El desglose en texto, para mandarlo por WhatsApp.
   function cotTexto(c, k) {
@@ -944,7 +947,7 @@
   const cotDatosImg = (c, k, sinData) => ({
     nombre: String(c.nombre || '').trim(), tel: String(c.tel || '').replace(/\D/g, ''), vendedor: (S.yo && S.yo.nombre) || '',
     items: k.items.map((i, n) => ({ nombre: String(i.nombre).trim() || 'Mueble', color: String(i.color).trim(), q: i.q, u: i.u, foto: (!sinData && c.items[n].fotoData) || (c.items[n].foto ? '/' + c.items[n].foto : '') })).filter(i => i.u || i.nombre !== 'Mueble'),
-    dom: k.dom, estado: c.estado || '', sub: k.sub, envio: k.envio, desc: k.desc, pct: c.descTipo === 'porcentaje' ? Math.min(100, Math.max(0, num(c.desc))) : 0,
+    dom: k.dom, estado: c.estado || '', sub: k.sub, envio: k.envio, desc: k.desc, pct: c.descTipo === 'porcentaje' ? Math.min(100, Math.max(0, num(c.desc))) : 0, pctTodo: !!k.descTodo,
     iva: c.iva ? k.iva : 0, total: k.total, fecha: c.fecha || '', nota: String(c.nota || '').trim()
   });
   // Dibuja la tarjeta (1080 de ancho; el alto depende de lo que lleve). Devuelve el canvas.
@@ -982,7 +985,7 @@
     const filas = d.items.map((it, n) => { const th = varios && fotos[n] ? 124 : 0; x.font = F(600, 35); const ls = lineas(it.nombre, cw - (th ? th + 26 : 0) - 250).slice(0, 3); return { it, th, ls, foto: fotos[n], alto: Math.max(th, ls.length * 46 + 42) }; });
     const cuenta = [['Subtotal', fmt(d.sub)]];
     cuenta.push(!d.dom ? ['Recolección en bodega', 'Sin costo'] : ['Envío' + (d.estado ? ' a ' + d.estado : ''), !d.estado ? 'Por confirmar' : d.envio ? fmt(d.envio) : 'Gratis']);
-    if (d.desc) cuenta.push(['Descuento' + (d.pct ? ' (' + d.pct + ' %)' : ''), '−' + fmt(d.desc), VERDE]);
+    if (d.desc) cuenta.push(['Descuento' + (d.pct ? ' (' + d.pct + ' %' + (d.pctTodo ? ' sobre el total' : '') + ')' : ''), '−' + fmt(d.desc), VERDE]);
     if (d.iva) cuenta.push(['IVA 16 %', fmt(d.iva)]);
     const altoTarjeta = PAD + filas.reduce((s, f) => s + f.alto + 30, 0) + 20 + cuenta.length * 54 + 34 + 76 + 50 + PAD - 12;
     x.fillStyle = '#fff'; x.beginPath(); x.roundRect(M, y, W - 2 * M, altoTarjeta, 30); x.fill(); x.strokeStyle = LINEA; x.lineWidth = 2; x.stroke();
@@ -1057,7 +1060,7 @@
     cliente: { nombre: String(c.nombre || '').trim(), tel: String(c.tel || '').replace(/\D/g, '').slice(-10) }, leadId: c.leadId || null,
     items: k.items.map((i, n) => ({ nombre: String(i.nombre).trim(), color: String(i.color).trim(), unit: i.u, qty: i.q, factor: +i.factor || 1, foto: c.items[n].foto || '' })).filter(i => i.unit > 0),
     entrega: c.entrega, cp: c.cp, estado: c.estado, dir: String(c.dir || '').trim(), envioManual: !!c.envioManual, costoEnvio: k.envio,
-    descTipo: c.descTipo, descValor: Math.max(0, num(c.desc)), descuento: k.desc, iva: !!c.iva, nota: String(c.nota || '').trim(), fecha: c.fecha || ''
+    descTipo: c.descTipo, descBase: k.descTodo ? 'todo' : 'muebles', descValor: Math.max(0, num(c.desc)), descuento: k.desc, iva: !!c.iva, nota: String(c.nota || '').trim(), fecha: c.fecha || ''
   });
   let cotCola = Promise.resolve(), cotLeidas = 0, cotLeyendo = false, cotDeQuien = null;
   // Guarda (o actualiza) la cotización que se acaba de mandar. No estorba el envío: si falla, solo avisa.
@@ -1088,11 +1091,11 @@
   const cotDeGuardada = q => ({ ...cotNueva(), uid: S.yo.id, cotId: q.folio ? null : q.id, cotCliente: (q.cliente.nombre || '') + '|' + (q.cliente.tel || ''), nombre: q.cliente.nombre || '', tel: q.cliente.tel || '', leadId: q.leadId || null,
     items: q.items.map(i => ({ ...cotItem(), nombre: i.nombre, color: i.color || '', unit: String(i.unit), qty: i.qty, factor: String(i.factor || 1), foto: i.foto || '' })),
     entrega: q.entrega, cp: q.cp || '', estado: q.estado || '', dir: q.dir || '', envioManual: !!q.envioManual, envio: q.envioManual ? String(q.costoEnvio) : '',
-    descTipo: q.descTipo, desc: q.descValor ? String(q.descValor) : '', iva: !!q.iva, nota: q.nota || '', fecha: q.fecha || '' });
+    descTipo: q.descTipo, descBase: q.descBase === 'todo' ? 'todo' : 'muebles', desc: q.descValor ? String(q.descValor) : '', iva: !!q.iva, nota: q.nota || '', fecha: q.fecha || '' });
   // La imagen y el texto se hacen con los números que se guardaron, tal como se mandó.
   const cotImgDeGuardada = q => ({ nombre: q.cliente.nombre || '', tel: q.cliente.tel || '', vendedor: q.vendedorNombre || '', folio: q.folio || '',
     items: q.items.map(i => ({ nombre: i.nombre, color: i.color || '', q: i.qty, u: i.unit, foto: i.foto ? '/' + i.foto : '' })),
-    dom: q.entrega === 'domicilio', estado: q.estado || '', sub: q.sub, envio: q.costoEnvio, desc: q.descuento, pct: q.descTipo === 'porcentaje' ? Math.min(100, q.descValor || 0) : 0,
+    dom: q.entrega === 'domicilio', estado: q.estado || '', sub: q.sub, envio: q.costoEnvio, desc: q.descuento, pct: q.descTipo === 'porcentaje' ? Math.min(100, q.descValor || 0) : 0, pctTodo: q.descTipo === 'porcentaje' && q.descBase === 'todo',
     iva: q.ivaMonto, total: q.total, fecha: q.fecha || '', nota: q.nota || '' });
   const cotTextoDeGuardada = q => 'Cotización de Cardian Muebles' + (q.cliente.nombre ? ' para ' + q.cliente.nombre.split(' ')[0] : '') + ':\n\n' +
     cotTexto({ estado: q.estado, iva: q.iva, fecha: q.fecha }, { items: q.items.map(i => ({ nombre: i.nombre, color: i.color || '', q: i.qty, u: i.unit })), dom: q.entrega === 'domicilio', envio: q.costoEnvio, desc: q.descuento, iva: q.ivaMonto, total: q.total });
@@ -1187,7 +1190,9 @@
             <div class="cot-exp" id="cotExp"></div>
             <div class="fields" style="margin-top:12px"><div class="field"><label>Fecha estimada de entrega (opcional)</label><input class="input" type="date" id="cotFecha" value="${esc(c.fecha || '')}"><span class="note">El cliente la ve en su liga. Después la cambias desde el pedido.</span></div></div></div>
           <div class="box"><h2>4 · Descuento e IVA</h2><div class="fields">
-            <div class="field"><label>Descuento (opcional)</label><div class="cot-desc"><input class="input" id="cotDesc" type="text" inputmode="decimal" autocomplete="off" value="${esc(c.desc)}" placeholder="0">${seg('descTipo', [['monto', '$'], ['porcentaje', '%']], c.descTipo)}</div><span class="note" id="cotDescNota"></span></div>
+            <div class="field"><label>Descuento (opcional)</label><div class="cot-desc"><input class="input" id="cotDesc" type="text" inputmode="decimal" autocomplete="off" value="${esc(c.desc)}" placeholder="0">${seg('descTipo', [['monto', '$'], ['porcentaje', '%']], c.descTipo)}</div>
+              <div class="cot-base" id="cotBase"${c.descTipo === 'porcentaje' ? '' : ' hidden'}><span>El % se aplica a</span>${seg('descBase', [['muebles', 'Solo los muebles'], ['todo', 'Todo el pedido']], c.descBase === 'todo' ? 'todo' : 'muebles')}</div>
+              <span class="note" id="cotDescNota"></span></div>
             <div class="field"><label>IVA</label>${seg('iva', [['0', 'Sin IVA'], ['1', 'Con IVA (16 %)']], c.iva ? '1' : '0')}<span class="note">Con IVA se suma el 16 % al total.</span></div>
             <div class="field full"><label>Nota para el cliente (opcional)</label><input class="input" id="cotNota" maxlength="240" value="${esc(c.nota)}" placeholder="Ej. Tiempo de entrega: 15 días hábiles"></div></div></div>
         </div>
@@ -1237,14 +1242,19 @@
       $('#cotExp').innerHTML = exp;
       const ea = $('#cotEnvAuto'); if (ea) ea.onclick = () => { c.envioManual = false; c.envio = ''; pintarCalc(); };
       const pct = Math.min(100, Math.max(0, num(c.desc)));
-      $('#cotDescNota').textContent = k.desc ? (c.descTipo === 'porcentaje' ? `${pct} % del precio de los muebles = ${fmt(k.desc)}` : `Se descuentan ${fmt(k.desc)} del total.`) : 'En pesos o en % del precio de los muebles.';
+      const cb = $('#cotBase'); if (cb) cb.hidden = c.descTipo !== 'porcentaje';
+      const sinDesc = (k.sub + k.envio) + (c.iva ? Math.round((k.sub + k.envio) * 0.16) : 0); // lo que pagaría sin descuento
+      $('#cotDescNota').textContent = !k.desc ? (c.descTipo === 'porcentaje' ? 'Escribe el % y elige si es solo sobre los muebles o sobre todo el pedido.' : 'En pesos o en %.')
+        : c.descTipo !== 'porcentaje' ? `Se descuentan ${fmt(k.desc)} del total.`
+        : k.descTodo ? `${pct} % de todo el pedido${dom ? ' (muebles + envío)' : ''} = ${fmt(k.desc)}. El total baja ${pct} %: de ${fmt(sinDesc)} a ${fmt(k.total)}.`
+        : `${pct} % del precio de los muebles = ${fmt(k.desc)}${dom && k.envio ? '. El envío no lleva descuento.' : ''}`;
       const lin = k.items.filter(i => String(i.nombre).trim() || i.u);
       $('#cotCalc').innerHTML = `<h2>Cálculo</h2>
         ${lin.length ? lin.map(i => `<div class="cot-l"><span>${i.q} × ${esc(String(i.nombre).trim() || 'Mueble')}${String(i.color).trim() ? ' · ' + esc(String(i.color).trim()) : ''}</span><span class="num">${fmt(i.u * i.q)}</span></div>`).join('') : '<p class="note" style="margin:0">Escribe el modelo y el precio para ver el cálculo.</p>'}
         <div class="totales">
           <div><span>Subtotal</span><span class="num">${fmt(k.sub)}</span></div>
           ${dom ? `<div><span>Envío${c.estado ? ' a ' + esc(c.estado) : ''}</span><span class="num">${!c.estado ? '—' : k.envio ? fmt(k.envio) : 'Gratis'}</span></div>` : ''}
-          ${k.desc ? `<div class="desc"><span>Descuento${c.descTipo === 'porcentaje' ? ' (' + pct + ' %)' : ''}</span><span class="num">−${fmt(k.desc)}</span></div>` : ''}
+          ${k.desc ? `<div class="desc"><span>Descuento${c.descTipo === 'porcentaje' ? ` (${pct} %)<small>${pct} % de ${fmt(k.descSobre)} · ${k.descTodo ? (dom ? 'muebles + envío' : 'todo el pedido') : 'solo muebles'}</small>` : ''}</span><span class="num">−${fmt(k.desc)}</span></div>` : ''}
           ${c.iva ? `<div><span>IVA 16 %<small>16 % de ${fmt(k.base)}</small></span><span class="num">${fmt(k.iva)}</span></div>` : ''}
           <div class="t"><span>Total a pagar</span><span class="num">${fmt(k.total)}</span></div>
         </div>
@@ -1290,12 +1300,13 @@
     const bruto = (v.sub || 0) + (v.costoEnvio || 0), conIva = v.iva > 0 || !!v.conIva || !!v.factura;
     const m = modal('Descuento · pedido ' + folio, `<div class="fields">
         <div class="field"><label>Descuento</label><input class="input" id="dMon" type="text" inputmode="decimal" autocomplete="off" value="${v.descuento || ''}" placeholder="0"></div>
-        <div class="field"><label>Tipo</label><select class="input" id="dTip"><option value="monto">En pesos ($)</option><option value="porcentaje">En % del precio de los muebles</option></select></div>
+        <div class="field"><label>Tipo</label><select class="input" id="dTip"><option value="monto">En pesos ($)</option><option value="porcentaje">En % solo de los muebles</option><option value="todo">En % de todo el pedido (muebles + envío)</option></select></div>
         <div class="field full"><label>Motivo (opcional)</label><input class="input" id="dMot" maxlength="80" placeholder="Ej. Pago de contado"></div></div>
       <div class="totales" id="dRes"></div>
       <p class="note" style="margin-top:8px">Para quitar el descuento, déjalo en 0. La liga de pago del cliente toma el total nuevo.</p>`,
       '<button class="btn primary sm" id="dOk">Guardar descuento</button>');
-    const monto = () => { const n = Math.max(0, num($('#dMon').value)); return Math.min(bruto, Math.round($('#dTip').value === 'porcentaje' ? (v.sub || 0) * Math.min(100, n) / 100 : n)); };
+    // En %, el descuento puede ser solo sobre los muebles o sobre todo el pedido (muebles + envío; el IVA baja igual).
+    const monto = () => { const n = Math.max(0, num($('#dMon').value)), t = $('#dTip').value; return Math.min(bruto, Math.round(t === 'monto' ? n : (t === 'todo' ? bruto : v.sub || 0) * Math.min(100, n) / 100)); };
     const res = () => { const d = monto(), base = bruto - d, iva = conIva ? Math.round(base * 0.16) : 0;
       $('#dRes').innerHTML = `<div><span>Subtotal</span><span>${fmt(v.sub)}</span></div><div><span>Envío</span><span>${v.costoEnvio ? fmt(v.costoEnvio) : 'Gratis'}</span></div><div><span>Descuento</span><span>−${fmt(d)}</span></div>${conIva ? `<div><span>IVA 16 %</span><span>${fmt(iva)}</span></div>` : ''}<div class="t"><span>Total nuevo</span><span>${fmt(base + iva)}</span></div>`; };
     $('#dMon').oninput = $('#dTip').onchange = res; res();
