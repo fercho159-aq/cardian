@@ -6,7 +6,7 @@ const store = require('./_lib/store');
 const wa = require('./_lib/wa');
 const { ok, error, query, seguro } = require('./_lib/http');
 
-module.exports = seguro(async (req, res) => {
+module.exports = seguro(store.juntas(['usuarios', 'leads'], async (req, res) => {
   const u = await A.exigir(req, res); if (!u) return;
   if (req.method !== 'GET') return error(res, 405, 'Método no permitido');
   if (!wa.waEnabled) return error(res, 400, 'WhatsApp no configurado');
@@ -40,4 +40,4 @@ module.exports = seguro(async (req, res) => {
   } catch (e) {
     return error(res, 502, 'No se pudo leer el chat: ' + e.message);
   }
-});
+}));

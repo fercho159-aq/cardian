@@ -11,7 +11,7 @@ const { ok, error, seguro, ahora } = require('./_lib/http');
 
 const CADA_MS = 60 * 1000;
 
-module.exports = seguro(async (req, res) => {
+module.exports = seguro(store.juntas(['usuarios'], async (req, res) => {
   const u = await A.exigir(req, res); if (!u) return;
   if (req.method !== 'POST') return error(res, 405, 'Método no permitido');
   if (!wa.waEnabled) return ok(res, { ok: true, saltado: 'wa_deshabilitado', creados: 0 });
@@ -75,4 +75,4 @@ module.exports = seguro(async (req, res) => {
 
   for (const a of altas.slice(0, 25)) await require('./_lib/bitacora').anotar('WhatsApp', 'Cliente', 'Chat nuevo de WhatsApp: ' + a, '');
   return ok(res, { ok: true, creados, actualizados });
-});
+}));

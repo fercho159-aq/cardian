@@ -8,7 +8,7 @@ const store = require('./_lib/store');
 const wa = require('./_lib/wa');
 const { ok, error, seguro } = require('./_lib/http');
 
-module.exports = seguro(async (req, res) => {
+module.exports = seguro(store.juntas(['usuarios', 'leads'], async (req, res) => {
   const u = await A.exigir(req, res); if (!u) return;
   if (req.method !== 'GET') return error(res, 405, 'Método no permitido');
 
@@ -53,4 +53,4 @@ module.exports = seguro(async (req, res) => {
     account: cuenta ? { id: cuenta.account, label: cuenta.label, estado: cuenta.status, telefono: cuenta.phone, puedeEnviar: cuenta.can_send } : null,
     chats: out,
   });
-});
+}));

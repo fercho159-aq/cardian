@@ -33,29 +33,26 @@ async function llamar(cmd) {
   if (j.error) throw new Error('Upstash: ' + j.error);
   return j.result;
 }
-// Varios comandos en un solo viaje.
-async function llamarVarios(cmds) {
-  return (await pedir('/pipeline', cmds)).map(x => { if (x.error) throw new Error('Upstash: ' + x.error); return x.result; });
-}
 
 // ── Memoria por versión ──
-// El sistema consulta las mismas listas cada pocos segundos y el plan de Upstash cobra por lo que se transfiere.
-// Cada lista tiene una marca de versión que cambia en cada guardado: si la marca (y el tamaño) son los mismos que
-// los de la copia en memoria, se usa la copia y solo viajan unos bytes. Nunca se sirve una copia sin preguntar antes.
+// El sistema consulta las mismas listas cada pocos segundos y Upstash cobra por consulta y por lo que se transfiere.
+// Cada lista tiene una marca de versión que cambia en cada guardado: si la marca es la misma que la de la copia en
+// memoria, se usa la copia y solo viajan unos bytes. Nunca se sirve una copia sin preguntar antes por su marca.
+// OJO: si se edita una lista a mano en la consola de Upstash la marca no cambia; se nota a los 10 minutos.
 const CON_MEMORIA = new Set(['ventas', 'leads', 'usuarios', 'tienda', 'respuestas', 'respuestasAgregadas', 'modelos', 'cupones', 'ajustes', 'sucursales', 'accesos', 'eliminados', 'bitacoraTienda']);
-const memoria = new Map(); // key → { v, texto, tam }
+const VIDA = 10 * 60 * 1000;
+const memoria = new Map(); // key → { v, texto, hasta }; texto null = la lista no existe
+const fotos = new (require('async_hooks').AsyncLocalStorage)(); // lo ya comprobado en esta misma petición (ver juntas)
 const llaveV = key => PREFIX + 'v:' + key;
 const marcaNueva = () => require('crypto').randomBytes(9).toString('base64url');
-function recordar(key, v, texto) { if (v && texto != null) memoria.set(key, { v, texto, tam: Buffer.byteLength(texto) }); else memoria.delete(key); }
+function recordar(key, v, texto) { if (v || texto == null) memoria.set(key, { v: v || null, texto: texto == null ? null : texto, hasta: Date.now() + VIDA }); else memoria.delete(key); }
+function vigente(key, v) { const m = memoria.get(key); return m && m.hasta > Date.now() && m.v === (v || null) ? m : null; }
 
-// Texto JSON guardado bajo la llave (null si no existe).
+// Texto JSON guardado bajo la llave (null si no existe). Siempre pregunta a la base.
 async function leerTexto(key) {
   if (!CON_MEMORIA.has(key)) return llamar(['GET', PREFIX + key]);
   const m = memoria.get(key);
-  if (m) {
-    const [v, tam] = await llamarVarios([['GET', llaveV(key)], ['STRLEN', PREFIX + key]]);
-    if (v === m.v && Number(tam) === m.tam) return m.texto;
-  }
+  if (m && m.hasta > Date.now()) { const ok = vigente(key, await llamar(['GET', llaveV(key)])); if (ok) return ok.texto; }
   let [v, texto] = await llamar(['MGET', llaveV(key), PREFIX + key]);
   if (!v && texto != null) {
     // Lista guardada antes de que existieran las marcas: se le pone una y se vuelve a leer junto con ella.
@@ -67,10 +64,29 @@ async function leerTexto(key) {
 }
 async function guardarTexto(key, texto) {
   if (!CON_MEMORIA.has(key)) { await llamar(['SET', PREFIX + key, texto]); return; }
-  const v = marcaNueva();
-  memoria.delete(key); // si el guardado falla a medias, la próxima lectura va a la base
+  const v = marcaNueva(), foto = fotos.getStore();
+  memoria.delete(key); if (foto) foto.delete(key); // si el guardado falla a medias, la próxima lectura va a la base
   await llamar(['MSET', PREFIX + key, texto, llaveV(key), v]);
   recordar(key, v, texto);
+}
+// Para peticiones que solo leen: comprueba de una vez las marcas de todas las listas que va a usar (una consulta en
+// lugar de una por lista) y trae juntas las que cambiaron. actualizar() no usa la foto: siempre lee lo último.
+function juntas(claves, fn) {
+  return async (...args) => {
+    // Sin cookie no hay sesión: se rechaza sin gastar una consulta.
+    if (!remoto || !(args[0] && args[0].headers && args[0].headers.cookie)) return fn(...args);
+    const foto = new Map(), faltan = [];
+    const vs = await llamar(['MGET', ...claves.map(llaveV)]);
+    claves.forEach((k, i) => { const m = vigente(k, vs[i]); if (m) foto.set(k, m.texto); else faltan.push(k); });
+    if (faltan.length) {
+      const r = await llamar(['MGET', ...faltan.flatMap(k => [llaveV(k), PREFIX + k])]);
+      for (let i = 0; i < faltan.length; i++) {
+        const k = faltan[i], v = r[i * 2], texto = r[i * 2 + 1];
+        if (!v && texto != null) foto.set(k, await leerTexto(k)); else { recordar(k, v, texto); foto.set(k, texto == null ? null : texto); }
+      }
+    }
+    return fotos.run(foto, () => fn(...args));
+  };
 }
 
 function sinBase() { if (!remoto && process.env.VERCEL) throw new Error('Falta la base de datos: en Vercel → Storage conecta «Upstash for Redis» al proyecto'); }
@@ -79,7 +95,7 @@ function escribirLocal(obj) { fs.mkdirSync(path.dirname(LOCAL), { recursive: tru
 
 async function get(key, def) {
   sinBase();
-  if (remoto) { const v = await leerTexto(key); return v == null ? def : JSON.parse(v); }
+  if (remoto) { const foto = fotos.getStore(); const v = foto && foto.has(key) ? foto.get(key) : await leerTexto(key); return v == null ? def : JSON.parse(v); }
   const all = leerLocal(); return key in all ? all[key] : def;
 }
 async function set(key, val) {
@@ -89,7 +105,7 @@ async function set(key, val) {
 }
 async function del(key) {
   sinBase();
-  if (remoto) { memoria.delete(key); await llamar(['DEL', PREFIX + key, llaveV(key)]); return; }
+  if (remoto) { memoria.delete(key); const foto = fotos.getStore(); if (foto) foto.delete(key); await llamar(['DEL', PREFIX + key, llaveV(key)]); return; }
   const all = leerLocal(); delete all[key]; escribirLocal(all);
 }
 
@@ -199,4 +215,4 @@ function modo() { return remoto ? 'upstash' : 'local'; }
 // Token privado de la base, solo para derivar la llave de firma (secreto.js).
 function tokenBase() { return remoto ? TOKEN : ''; }
 
-module.exports = { listaPush, listaLeer, get, set, del, actualizar, conCandado, incr, contar, verConteo, esperaConteo, borrarConteo, modo, tokenBase };
+module.exports = { juntas, listaPush, listaLeer, get, set, del, actualizar, conCandado, incr, contar, verConteo, esperaConteo, borrarConteo, modo, tokenBase };

@@ -123,8 +123,9 @@ const normal = s => String(s || '').trim().toLowerCase().normalize('NFD').replac
 module.exports = seguro(async (req, res) => {
   const col = query(req).c;
   if (req.method === 'POST' && COLECCIONES.includes(col)) { registrarAlTerminar(req, res, col); return store.conCandado(col, () => manejar(req, res)); }
-  return manejar(req, res);
+  return req.method === 'GET' ? leerTodo(req, res) : manejar(req, res);
 });
+const leerTodo = store.juntas(['usuarios', 'tienda', 'ventas', 'leads', 'sucursales', 'ajustes', 'accesos', 'eliminados', 'modelos', 'bitacoraTienda', 'cupones', 'respuestas', 'respuestasAgregadas'], (req, res) => manejar(req, res));
 
 async function manejar(req, res) {
   const u = await A.exigir(req, res); if (!u) return;
