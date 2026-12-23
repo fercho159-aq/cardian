@@ -899,7 +899,7 @@
   const COT_PIEZA_N = { '0.6': 'chica', '0.8': 'mediana', '1': 'estándar', '1.2': 'grande' };
   const COT_LLAVE = 'cardian_cotizacion';
   const cotItem = () => ({ nombre: '', color: '', unit: '', qty: 1, factor: '1', foto: '', fotoData: '' });
-  const cotNueva = lead => ({ items: [cotItem()], nombre: lead ? lead.nombre || '' : '', tel: lead ? lead.tel || '' : '', leadId: lead ? lead.id : null, entrega: 'domicilio', cp: '', estado: '', dir: '', envio: '', envioManual: false, descTipo: 'monto', desc: '', iva: false, nota: '', fecha: '', hecho: null });
+  const cotNueva = lead => ({ items: [cotItem()], nombre: lead ? lead.nombre || '' : '', tel: lead ? lead.tel || '' : '', leadId: lead ? lead.id : null, entrega: 'domicilio', cp: '', estado: '', dir: '', envio: '', envioManual: false, descTipo: 'monto', desc: '', iva: false, nota: '', fecha: '', cotId: null, cotHuella: '', cotCliente: '', hecho: null });
   // La cotización en curso se guarda en esta pestaña: no se pierde si el sistema se actualiza o se recarga la página.
   let COT = null;
   try { const g = JSON.parse(sessionStorage.getItem(COT_LLAVE) || 'null'); if (g && Array.isArray(g.items) && g.items.length) COT = g; } catch (e) { /* sin almacenamiento */ }
@@ -1051,9 +1051,79 @@
     const sh = $('#cotSh'); if (sh) sh.onclick = async () => { try { const b = await blobDe(await lista, 'image/jpeg', 0.92); const file = new File([b], archivo, { type: 'image/jpeg' }); if (!navigator.canShare({ files: [file] })) throw new Error('no'); await navigator.share({ files: [file], text: txt(), title: 'Cotización Cardian Muebles' }); } catch (e) { if (!e || e.name !== 'AbortError') toast('No se pudo compartir; descarga la imagen'); } };
   }
 
+  // ── Cotizaciones guardadas: cada cotización que se manda (en imagen o en texto) queda en la lista de abajo.
+  // Se leen solo al abrir esta pantalla (a lo mucho una vez por minuto), no en el refresco del sistema.
+  const cotCuerpo = (c, k) => ({
+    cliente: { nombre: String(c.nombre || '').trim(), tel: String(c.tel || '').replace(/\D/g, '').slice(-10) }, leadId: c.leadId || null,
+    items: k.items.map((i, n) => ({ nombre: String(i.nombre).trim(), color: String(i.color).trim(), unit: i.u, qty: i.q, factor: +i.factor || 1, foto: c.items[n].foto || '' })).filter(i => i.unit > 0),
+    entrega: c.entrega, cp: c.cp, estado: c.estado, dir: String(c.dir || '').trim(), envioManual: !!c.envioManual, costoEnvio: k.envio,
+    descTipo: c.descTipo, descValor: Math.max(0, num(c.desc)), descuento: k.desc, iva: !!c.iva, nota: String(c.nota || '').trim(), fecha: c.fecha || ''
+  });
+  let cotCola = Promise.resolve(), cotLeidas = 0, cotLeyendo = false, cotDeQuien = null;
+  // Guarda (o actualiza) la cotización que se acaba de mandar. No estorba el envío: si falla, solo avisa.
+  function cotAlServidor(c, aviso) {
+    cotCola = cotCola.then(async () => {
+      try {
+        for (const it of c.items) if (it.fotoData && !it.foto) it.foto = (await api('/api/tienda', { data: it.fotoData, uso: 'venta' })).ruta;
+        const datos = cotCuerpo(c, cotCalc(c)), huella = JSON.stringify(datos), quien = datos.cliente.nombre + '|' + datos.cliente.tel;
+        if (c.cotId && c.cotHuella === huella) return; // ya está guardada tal cual
+        // Si en el mismo formulario se cambió de cliente, es otra cotización: no se encima a la anterior.
+        const [n0, t0] = String(c.cotCliente || '|').split('|');
+        if (c.cotId && ((n0 && datos.cliente.nombre && n0 !== datos.cliente.nombre) || (t0 && datos.cliente.tel && t0 !== datos.cliente.tel))) c.cotId = null;
+        const r = await api('/api/datos?c=cotizaciones', { accion: 'guardar', id: c.cotId || undefined, ...datos });
+        c.cotId = r.cotizacion.id; c.cotHuella = huella; c.cotCliente = quien; if (COT === c) cotGuardar();
+        S.cotizaciones = [r.cotizacion, ...(S.cotizaciones || []).filter(x => x.id !== r.cotizacion.id)];
+        if (ruta() === 'cotizar') cotPintarGuardadas();
+        toast(aviso || (r.nueva ? 'Cotización guardada' : 'Cotización actualizada'));
+      } catch (e) { toast('La cotización no se pudo guardar: ' + e.message); }
+    });
+    return cotCola;
+  }
+  async function cotCargarGuardadas() {
+    if (cotLeyendo || Date.now() - cotLeidas < 60000) return; cotLeyendo = true;
+    try { S.cotizaciones = (await api('/api/datos?c=cotizaciones')).cotizaciones || []; cotLeidas = Date.now(); } catch (e) { if (!S.cotizaciones) S.cotizaciones = []; }
+    cotLeyendo = false; if (ruta() === 'cotizar') cotPintarGuardadas();
+  }
+  // Una cotización guardada, de vuelta al formulario para corregirla o hacerle su liga de pago.
+  const cotDeGuardada = q => ({ ...cotNueva(), uid: S.yo.id, cotId: q.folio ? null : q.id, cotCliente: (q.cliente.nombre || '') + '|' + (q.cliente.tel || ''), nombre: q.cliente.nombre || '', tel: q.cliente.tel || '', leadId: q.leadId || null,
+    items: q.items.map(i => ({ ...cotItem(), nombre: i.nombre, color: i.color || '', unit: String(i.unit), qty: i.qty, factor: String(i.factor || 1), foto: i.foto || '' })),
+    entrega: q.entrega, cp: q.cp || '', estado: q.estado || '', dir: q.dir || '', envioManual: !!q.envioManual, envio: q.envioManual ? String(q.costoEnvio) : '',
+    descTipo: q.descTipo, desc: q.descValor ? String(q.descValor) : '', iva: !!q.iva, nota: q.nota || '', fecha: q.fecha || '' });
+  // La imagen y el texto se hacen con los números que se guardaron, tal como se mandó.
+  const cotImgDeGuardada = q => ({ nombre: q.cliente.nombre || '', tel: q.cliente.tel || '', vendedor: q.vendedorNombre || '', folio: q.folio || '',
+    items: q.items.map(i => ({ nombre: i.nombre, color: i.color || '', q: i.qty, u: i.unit, foto: i.foto ? '/' + i.foto : '' })),
+    dom: q.entrega === 'domicilio', estado: q.estado || '', sub: q.sub, envio: q.costoEnvio, desc: q.descuento, pct: q.descTipo === 'porcentaje' ? Math.min(100, q.descValor || 0) : 0,
+    iva: q.ivaMonto, total: q.total, fecha: q.fecha || '', nota: q.nota || '' });
+  const cotTextoDeGuardada = q => 'Cotización de Cardian Muebles' + (q.cliente.nombre ? ' para ' + q.cliente.nombre.split(' ')[0] : '') + ':\n\n' +
+    cotTexto({ estado: q.estado, iva: q.iva, fecha: q.fecha }, { items: q.items.map(i => ({ nombre: i.nombre, color: i.color || '', q: i.qty, u: i.unit })), dom: q.entrega === 'domicilio', envio: q.costoEnvio, desc: q.descuento, iva: q.ivaMonto, total: q.total });
+  function cotGuardadasHtml() {
+    const l = S.cotizaciones;
+    if (!l) return '<p class="note" style="margin:22px 0 0">Cargando las cotizaciones guardadas…</p>';
+    const titulo = '<h2 style="font-size:15px;margin:26px 0 4px">Cotizaciones guardadas</h2>';
+    if (!l.length) return titulo + '<p class="note" style="margin:0">Aquí quedan guardadas solas las cotizaciones que mandes en imagen o en texto.</p>';
+    return `${titulo}<p class="note" style="margin:0 0 10px">Se guardan solas al mandarlas en imagen o en texto. «Abrir» la regresa al formulario para corregirla o hacerle su liga de pago.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Mueble</th><th>Liga</th><th class="num">Total</th><th></th></tr></thead><tbody>
+        ${l.slice(0, 40).map(q => `<tr><td><b>${dia(q.creado)}</b><small>${hace(q.actualizado || q.creado)}${admin() && q.vendedorNombre ? ' · ' + esc(q.vendedorNombre) : ''}</small></td><td>${esc(q.cliente.nombre || 'Sin nombre')}<small>${esc(q.cliente.tel || '')}</small></td><td>${q.items.map(i => `${i.qty} × ${esc(i.nombre)}`).join('<br>')}</td><td>${q.folio ? `<span class="badge pagado">Pedido ${esc(q.folio)}</span>` : '<span class="badge pendiente">Sin liga</span>'}</td><td class="num">${fmt(q.total)}</td>
+          <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${q.folio ? `<button class="btn sm" data-qped="${esc(q.folio)}">Ver pedido</button>` : `<button class="btn sm" data-qabre="${esc(q.id)}">Abrir</button>`}<button class="btn sm" data-qimg="${esc(q.id)}">Imagen</button><button class="btn sm" data-qborra="${esc(q.id)}">Borrar</button></div></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+  function cotPintarGuardadas() {
+    const el = $('#cotGuardadas'); if (!el) return; el.innerHTML = cotGuardadasHtml();
+    const de = id => (S.cotizaciones || []).find(x => x.id === id);
+    $$('[data-qped]', el).forEach(b => b.onclick = () => detalleVenta(b.dataset.qped));
+    $$('[data-qabre]', el).forEach(b => b.onclick = () => { const q = de(b.dataset.qabre); if (!q) return; COT = cotDeGuardada(q); cotGuardar(); vistaCotizar(); window.scrollTo(0, 0); });
+    $$('[data-qimg]', el).forEach(b => b.onclick = () => { const q = de(b.dataset.qimg); if (q) cotImagen(cotImgDeGuardada(q), cotTextoDeGuardada(q)); });
+    $$('[data-qborra]', el).forEach(b => b.onclick = async () => {
+      const q = de(b.dataset.qborra); if (!q || !confirm('¿Borrar esta cotización de la lista?' + (q.folio ? ' El pedido ' + q.folio + ' no se borra.' : ''))) return;
+      try { await api('/api/datos?c=cotizaciones', { accion: 'eliminar', id: q.id }); S.cotizaciones = S.cotizaciones.filter(x => x.id !== q.id); if (COT && COT.cotId === q.id) { COT.cotId = null; COT.cotHuella = ''; cotGuardar(); } cotPintarGuardadas(); toast('Cotización borrada'); }
+      catch (e) { toast(e.message); }
+    });
+  }
+
   function vistaCotizar() {
     if (!COT || (COT.uid && COT.uid !== S.yo.id)) COT = cotNueva();
     const c = COT; c.uid = S.yo.id;
+    if (cotDeQuien !== S.yo.id) { cotDeQuien = S.yo.id; S.cotizaciones = null; cotLeidas = 0; }
     const ligas = S.ventas.filter(v => v.liga).slice(0, 8);
     const recientes = ligas.length ? `<h2 style="font-size:15px;margin:26px 0 10px">Ligas de pago recientes</h2>
       <div class="table-wrap"><table class="table"><thead><tr><th>Folio</th><th>Cliente</th><th>Mueble</th><th>Pago</th><th class="num">Total</th><th></th></tr></thead><tbody>
@@ -1075,7 +1145,7 @@
           <p class="note"><b>La misma liga le sirve después para ver cómo va su pedido.</b> El avance (en fabricación, en camino, entregado) y la fecha de entrega los cambias en «Abrir el pedido», en «Seguimiento del pedido».</p>
           <div class="cot-url"><input class="input" id="cotUrl" readonly value="${esc(url)}"><button type="button" class="btn gold sm" id="cotCopLiga">Copiar liga</button></div>
           <div class="cot-acc"><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(h.tel, msg)}">Enviar por WhatsApp</a><button type="button" class="btn sm" id="cotCopMsg">Copiar mensaje con la liga</button>${h.img ? '<button type="button" class="btn sm" id="cotImgH">Cotización en imagen</button>' : ''}<a class="btn sm" target="_blank" rel="noopener" href="${esc(url)}">Ver como la ve el cliente</a><button type="button" class="btn sm" id="cotVer">Abrir el pedido</button><button type="button" class="btn sm" id="cotOtra">Hacer otra cotización</button></div>
-          <pre class="cot-msg">${esc(msg)}</pre></div>${recientes}`,
+          <pre class="cot-msg">${esc(msg)}</pre></div><div id="cotGuardadas"></div>${recientes}`,
         'Cotizar y cobrar', 'La liga de pago ya está lista para mandarse al cliente.');
       $('#cotCopLiga').onclick = () => copiar(url, 'Liga de pago copiada: pégala en el chat del cliente');
       $('#cotCopMsg').onclick = () => copiar(msg, 'Mensaje copiado: pégalo en WhatsApp');
@@ -1083,7 +1153,7 @@
       $('#cotUrl').onclick = e => e.target.select();
       $('#cotVer').onclick = () => detalleVenta(h.folio, h.k);
       $('#cotOtra').onclick = () => { COT = cotNueva(); cotGuardar(); vistaCotizar(); window.scrollTo(0, 0); };
-      enlazarRecientes();
+      enlazarRecientes(); cotPintarGuardadas(); cotCargarGuardadas();
       return;
     }
 
@@ -1122,7 +1192,7 @@
             <div class="field full"><label>Nota para el cliente (opcional)</label><input class="input" id="cotNota" maxlength="240" value="${esc(c.nota)}" placeholder="Ej. Tiempo de entrega: 15 días hábiles"></div></div></div>
         </div>
         <div class="cot-lado"><div class="box cot-calc" id="cotCalc"></div></div>
-      </div>${recientes}`,
+      </div><div id="cotGuardadas"></div>${recientes}`,
       'Cotizar y cobrar', 'Para un mueble que no está en la página o con precio especial: calcula envío, descuento e IVA, y al terminar te da la liga de pago para el cliente.',
       `<button type="button" class="btn sm" id="cotLimpiar">Empezar de nuevo</button>`);
 
@@ -1142,7 +1212,8 @@
         const r = await api('/api/datos?c=ventas', { accion: 'crear', liga: true, cliente: { nombre, tel }, origen: 'whatsapp', sucursal: S.yo.sucursal || '',
           lineas: k.items.map((i, n) => ({ nombre: String(i.nombre).trim(), colorNombre: String(i.color).trim(), unit: i.u, qty: i.q, foto: c.items[n].foto || undefined })),
           envio: { tipo: c.entrega, estado: dom ? c.estado : '', direccion: dom ? String(c.dir).trim() : '', cp: dom ? c.cp : '', costo: k.envio, descuento: k.desc },
-          conIva: !!c.iva, notaCliente: String(c.nota).trim(), fechaEntrega: c.fecha || '', leadId: c.leadId || null });
+          conIva: !!c.iva, notaCliente: String(c.nota).trim(), fechaEntrega: c.fecha || '', leadId: c.leadId || null, cotId: c.cotId || undefined });
+        if (c.cotId) { const q = (S.cotizaciones || []).find(x => x.id === c.cotId); if (q) q.folio = r.venta.folio; }
         COT = { ...cotNueva(), uid: S.yo.id, hecho: { folio: r.venta.folio, k: r.k, total: r.venta.total, nombre, tel, texto: cotTexto(c, k), img: { ...cotDatosImg(c, k, true), folio: r.venta.folio } } };
         cotGuardar(); toast('Liga de pago lista'); await cargar();
         if (ruta() === 'cotizar') { vistaCotizar(); window.scrollTo(0, 0); }
@@ -1179,10 +1250,10 @@
         </div>
         <p class="note" style="margin:8px 0 0">${c.iva ? 'Sin IVA serían ' + fmt(k.sinIva) + '.' : '*Precios sin IVA. Con IVA serían ' + fmt(k.conIva) + ' (IVA ' + fmt(k.iva) + ').'}</p>
         <div style="display:grid;gap:8px;margin-top:14px"><button type="button" class="btn gold sm" id="cotCrear">Crear liga de pago</button><button type="button" class="btn sm" id="cotImg">Cotización en imagen</button><button type="button" class="btn sm" id="cotCopiar">Copiar cotización en texto</button></div>
-        <p class="note" style="margin:10px 0 0">«Cotización en imagen» hace una tarjeta con la foto, el desglose y el total para mandarla por WhatsApp. «Crear liga de pago» guarda el pedido y te da la liga para que el cliente pague.</p>`;
+        <p class="note" style="margin:10px 0 0">«Cotización en imagen» hace una tarjeta con la foto, el desglose y el total para mandarla por WhatsApp. «Crear liga de pago» guarda el pedido y te da la liga para que el cliente pague. Las cotizaciones que mandas se guardan solas en la lista de abajo.</p>`;
       $('#cotCrear').onclick = crear;
-      $('#cotImg').onclick = () => { if (!k.sub) return toast('Escribe el precio del mueble'); cotImagen(cotDatosImg(c, k), 'Cotización de Cardian Muebles' + (String(c.nombre).trim() ? ' para ' + String(c.nombre).trim().split(' ')[0] : '') + ':\n\n' + cotTexto(c, k)); };
-      $('#cotCopiar').onclick = () => { if (!k.sub) return toast('Escribe el precio del mueble'); copiar('Cotización de Cardian Muebles' + (String(c.nombre).trim() ? ' para ' + String(c.nombre).trim().split(' ')[0] : '') + ':\n\n' + cotTexto(c, k), 'Cotización copiada: pégala en WhatsApp'); };
+      $('#cotImg').onclick = () => { if (!k.sub) return toast('Escribe el precio del mueble'); cotImagen(cotDatosImg(c, k), 'Cotización de Cardian Muebles' + (String(c.nombre).trim() ? ' para ' + String(c.nombre).trim().split(' ')[0] : '') + ':\n\n' + cotTexto(c, k)); cotAlServidor(c); };
+      $('#cotCopiar').onclick = () => { if (!k.sub) return toast('Escribe el precio del mueble'); copiar('Cotización de Cardian Muebles' + (String(c.nombre).trim() ? ' para ' + String(c.nombre).trim().split(' ')[0] : '') + ':\n\n' + cotTexto(c, k), 'Cotización copiada: pégala en WhatsApp').then(() => cotAlServidor(c, 'Cotización copiada y guardada')); };
     }
 
     const campo = (id, k, fn) => { const el = $('#' + id); if (el) el.oninput = el.onchange = () => { c[k] = el.value; if (fn) fn(el); pintarCalc(); }; };
@@ -1209,7 +1280,7 @@
     });
     $('#cotMas').onclick = () => { if (c.items.length >= 8) return toast('Máximo 8 muebles por liga'); c.items.push(cotItem()); repintar(); };
     $('#cotLimpiar').onclick = () => { if ((c.items.some(i => i.nombre || i.unit || i.fotoData) || c.nombre) && !confirm('¿Borrar lo capturado y empezar de nuevo?')) return; COT = cotNueva(); cotGuardar(); vistaCotizar(); };
-    enlazarRecientes();
+    enlazarRecientes(); cotPintarGuardadas(); cotCargarGuardadas();
     pintarCalc();
   }
 

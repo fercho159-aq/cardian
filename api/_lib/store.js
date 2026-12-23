@@ -39,7 +39,7 @@ async function llamar(cmd) {
 // Cada lista tiene una marca de versión que cambia en cada guardado: si la marca es la misma que la de la copia en
 // memoria, se usa la copia y solo viajan unos bytes. Nunca se sirve una copia sin preguntar antes por su marca.
 // OJO: si se edita una lista a mano en la consola de Upstash la marca no cambia; se nota a los 10 minutos.
-const CON_MEMORIA = new Set(['ventas', 'leads', 'usuarios', 'tienda', 'respuestas', 'respuestasAgregadas', 'modelos', 'cupones', 'ajustes', 'sucursales', 'accesos', 'eliminados', 'bitacoraTienda']);
+const CON_MEMORIA = new Set(['ventas', 'leads', 'usuarios', 'tienda', 'respuestas', 'respuestasAgregadas', 'modelos', 'cupones', 'ajustes', 'sucursales', 'accesos', 'eliminados', 'bitacoraTienda', 'cotizaciones']);
 const VIDA = 10 * 60 * 1000;
 const memoria = new Map(); // key → { v, texto, hasta }; texto null = la lista no existe
 const fotos = new (require('async_hooks').AsyncLocalStorage)(); // lo ya comprobado en esta misma petición (ver juntas)

@@ -52,6 +52,12 @@
   .pagar:disabled{opacity:.65;cursor:progress}
   .pagar:focus-visible,.btn:focus-visible{outline:3px solid #7f6020;outline-offset:2px}
   .metodos{font-size:12.5px;color:var(--muted);text-align:center;margin:10px 6px 0}
+  .mp-seg{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+  .mp-seg img{height:40px;width:auto;flex:none;display:block}
+  .mp-seg b{display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:600;line-height:1.25}
+  .mp-seg b svg{width:16px;height:16px;flex:none;color:var(--ok)}
+  .mp-seg span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+  @media (max-width:400px){.mp-seg{flex-direction:column;text-align:center;gap:8px}.mp-seg b{justify-content:center}}
   .btn{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--ink);border-radius:12px;padding:13px 16px;text-decoration:none;color:var(--ink);font-weight:500;font-size:14.5px;background:#fff;margin-top:12px}
   .btn.ink{background:var(--ink);color:#f3eadb}
   .btn svg{width:18px;height:18px;flex:none}
@@ -174,11 +180,12 @@
     else if (MP === 'error') aviso = '<div class="aviso err">El pago no se completó y no se hizo ningún cargo. Puedes intentarlo de nuevo.</div>';
     var etiqueta = 'Pagar ' + fmt(d.saldo);
     var pagar = d.mp
-      ? '<button type="button" class="pagar" id="pagar">' + etiqueta + '</button><p class="metodos">Pagas en Mercado Pago con tarjeta de crédito o débito, en OXXO o con tu saldo. Paga a meses según tu tarjeta.</p>' + botonWa('¿Dudas? ' + asesor)
+      ? '<div class="mp-seg"><img src="/img/mercado-pago.png" alt="Mercado Pago" width="630" height="180"><div><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>Compra segura con Mercado Pago</b><span>Tu pago va protegido. Nunca vemos ni guardamos los datos de tu tarjeta.</span></div></div>' +
+        '<button type="button" class="pagar" id="pagar">' + etiqueta + '</button><p class="metodos">Pagas en Mercado Pago con tarjeta de crédito o débito, en OXXO o con tu saldo. Paga a meses según tu tarjeta.</p>' + botonWa('¿Dudas? ' + asesor)
       : '<div class="aviso warn">Para pagar este pedido, escríbenos por WhatsApp y te damos los datos.</div>' + botonWa(asesor, 'ink');
     app.innerHTML = aviso + '<p class="kicker">Pedido ' + esc(d.folio) + '</p><h1>Hola' + nombre + '. ' + (conAvance(d) ? 'Así va tu pedido' : 'Este es tu pedido') + '</h1><p class="lead">' + (d.pagado > 0 ? 'Revisa el avance y paga lo que falta en línea de forma segura.' : 'Revisa el detalle y paga en línea de forma segura.') + '</p>' +
       seguimiento(d) + articulos(d) + entrega(d) + cuenta(d) + '<div id="err"></div>' + pagar +
-      '<ul class="conf"><li>Pago protegido por Mercado Pago</li><li>Garantía de 6 meses</li><li>Envíos a toda la República</li></ul>';
+      '<ul class="conf"><li>Garantía de 6 meses</li><li>Envíos a toda la República</li></ul>';
     var btn = document.getElementById('pagar');
     if (btn) btn.onclick = function () {
       btn.disabled = true; btn.textContent = 'Abriendo Mercado Pago…'; document.getElementById('err').innerHTML = '';

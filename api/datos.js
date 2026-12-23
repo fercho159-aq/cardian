@@ -1,5 +1,5 @@
 // Datos del sistema (requiere sesión): ventas, leads, usuarios, sucursales y ajustes.
-// GET  /api/datos?c=ventas|leads|usuarios|sucursales|ajustes|todo
+// GET  /api/datos?c=ventas|leads|usuarios|sucursales|ajustes|todo   (y ?c=cotizaciones, que va aparte de «todo»)
 // POST /api/datos?c=…  { accion, … }
 const A = require('./_lib/auth');
 const store = require('./_lib/store');
@@ -23,7 +23,7 @@ const recordatorio = (cuando, texto, u) => {
   return { cuando: new Date(t).toISOString(), texto: String(texto || '').trim().slice(0, 160), creado: ahora(), quien: u.nombre, quienId: u.id };
 };
 
-const COLECCIONES = ['ventas', 'leads', 'usuarios', 'sucursales', 'ajustes', 'modelos', 'tienda', 'cupones', 'respuestas'];
+const COLECCIONES = ['ventas', 'leads', 'usuarios', 'sucursales', 'ajustes', 'modelos', 'tienda', 'cupones', 'respuestas', 'cotizaciones'];
 const T = require('./_lib/tienda');
 const B = require('./_lib/bitacora');
 const CU = require('./_lib/cupones');
@@ -104,6 +104,11 @@ async function describir(col, b, out) {
     if (ac === 'editar') return ['WhatsApp', 'Editó la respuesta rápida «' + r.titulo + '»' + quien, r.id];
     if (ac === 'eliminar') return ['WhatsApp', 'Eliminó la respuesta rápida «' + (r.titulo || b.id) + '»', b.id];
   }
+  if (col === 'cotizaciones') {
+    const q = out.cotizacion || {}; const cli = (q.cliente && q.cliente.nombre) || 'cliente sin nombre';
+    if (ac === 'guardar') return out.nueva ? ['Venta', 'Mandó cotización a ' + cli + ' por ' + pesos(q.total), q.id] : null;
+    if (ac === 'eliminar') return ['Venta', 'Borró la cotización de ' + cli + ' por ' + pesos(q.total), q.id];
+  }
   if (col === 'sucursales') return ['Ajustes', 'Cambió la lista de sucursales', ''];
   if (col === 'ajustes') return ['Ajustes', ac === 'limpiarBitacora' ? 'Limpió el registro de accesos' : 'Cambió los ajustes del negocio', ''];
   return null; // «tienda» se anota en su propio bloque, con el detalle del cambio
@@ -119,12 +124,35 @@ function registrarAlTerminar(req, res, col) {
     })().catch(() => {}).finally(() => fin(cuerpoTxt));
   };
 }
+// Cotización que se guarda al mandarla: lo capturado en «Cotizar y cobrar». Los totales los calcula el servidor.
+const FOTO_VENTA = /^img\/tienda\/[\w-]{6,40}\.jpg$/;
+function cotizacionDe(b) {
+  const txt = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map(i => ({
+    nombre: txt(i && i.nombre, 80) || 'Mueble', color: txt(i && i.color, 30), unit: Math.max(0, Math.round(+(i && i.unit) || 0)), qty: Math.max(1, Math.min(99, Math.round(+(i && i.qty) || 1))),
+    factor: [0.6, 0.8, 1, 1.2].includes(+(i && i.factor)) ? +i.factor : 1, foto: FOTO_VENTA.test(String((i && i.foto) || '')) ? String(i.foto) : ''
+  })).filter(i => i.unit > 0);
+  if (!items.length) throw new Error('Escribe el precio del mueble');
+  const dom = b.entrega !== 'bodega', cli = b.cliente || {};
+  const sub = items.reduce((s, i) => s + i.unit * i.qty, 0);
+  const costoEnvio = dom ? Math.max(0, Math.round(+b.costoEnvio || 0)) : 0;
+  const descuento = Math.min(sub + costoEnvio, Math.max(0, Math.round(+b.descuento || 0)));
+  const iva = !!b.iva, ivaMonto = iva ? Math.round((sub + costoEnvio - descuento) * 0.16) : 0;
+  return {
+    cliente: { nombre: txt(cli.nombre, 80), tel: String(cli.tel || '').replace(/\D/g, '').slice(-10) }, leadId: b.leadId ? String(b.leadId).slice(0, 40) : null,
+    items, entrega: dom ? 'domicilio' : 'bodega', cp: dom ? String(b.cp || '').replace(/\D/g, '').slice(0, 5) : '', estado: dom ? txt(b.estado, 40) : '', dir: dom ? txt(b.dir, 240) : '',
+    envioManual: dom && !!b.envioManual, descTipo: b.descTipo === 'porcentaje' ? 'porcentaje' : 'monto', descValor: Math.max(0, Math.min(1e7, +b.descValor || 0)),
+    iva, nota: txt(b.nota, 240), fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(b.fecha || '')) ? String(b.fecha) : '',
+    sub, costoEnvio, descuento, ivaMonto, total: sub + costoEnvio - descuento + ivaMonto
+  };
+}
+
 // Modelos que agrega el equipo cuando venden algo que no está en el catálogo del sitio (id «x-…»).
 const normal = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
 module.exports = seguro(async (req, res) => {
   const col = query(req).c;
   if (req.method === 'POST' && COLECCIONES.includes(col)) { registrarAlTerminar(req, res, col); return store.conCandado(col, () => manejar(req, res)); }
-  return req.method === 'GET' ? leerTodo(req, res) : manejar(req, res);
+  return req.method === 'GET' && col !== 'cotizaciones' ? leerTodo(req, res) : manejar(req, res);
 });
 const leerTodo = store.juntas(['usuarios', 'tienda', 'ventas', 'leads', 'sucursales', 'ajustes', 'accesos', 'eliminados', 'modelos', 'bitacoraTienda', 'cupones', 'respuestas', 'respuestasAgregadas'], (req, res) => manejar(req, res));
 
@@ -136,6 +164,43 @@ async function manejar(req, res) {
     if (!esAdmin(u)) return error(res, 403, 'Solo el administrador ve la bitácora');
     return ok(res, { bitacora: await B.leer(Math.min(2000, parseInt(q.n, 10) || 600)) });
   }
+  // ───── Cotizaciones guardadas ─────
+  // Se guardan solas al mandarlas desde «Cotizar y cobrar» (en imagen o en texto). Van aparte de «todo»:
+  // solo se leen al abrir esa pantalla, para no sumar consultas al refresco del sistema.
+  if (c === 'cotizaciones') {
+    if (!esAdmin(u) && u.rol !== 'vendedor') return error(res, 403, 'No tienes permiso para ver cotizaciones');
+    const mia = x => esAdmin(u) || x.vendedorId === u.id;
+    if (req.method === 'GET') return ok(res, { cotizaciones: (await store.get('cotizaciones', [])).filter(mia).slice(0, 80) });
+    if (req.method !== 'POST') return error(res, 405, 'Método no permitido');
+    const b = await cuerpo(req); req._b = b;
+    if (b.accion === 'eliminar') {
+      let quitada = null, ajena = false;
+      await store.actualizar('cotizaciones', l => { const i = l.findIndex(x => x.id === b.id); if (i < 0) return; if (!mia(l[i])) { ajena = true; return; } quitada = l.splice(i, 1)[0]; });
+      if (ajena) return error(res, 403, 'Esa cotización es de otro vendedor');
+      if (!quitada) return error(res, 404, 'No existe esa cotización');
+      return ok(res, { cotizacion: quitada });
+    }
+    if (b.accion !== 'guardar') return error(res, 400, 'Acción desconocida');
+    let datos; try { datos = cotizacionDe(b); } catch (e) { return error(res, 400, e.message); }
+    let cot = null, nueva = false, ajena = false;
+    await store.actualizar('cotizaciones', l => {
+      const x = b.id ? l.find(y => y.id === b.id) : null;
+      if (x && !mia(x)) { ajena = true; return; }
+      // La misma cotización corregida se actualiza; si ya tiene liga de pago, lo nuevo se guarda aparte.
+      if (x && !x.folio) { Object.assign(x, datos, { actualizado: ahora() }); cot = x; return; }
+      cot = { id: id(10), creado: ahora(), actualizado: ahora(), vendedorId: u.id, vendedorNombre: u.nombre, folio: null, ...datos }; nueva = true;
+      l.unshift(cot); if (l.length > 300) l.length = 300;
+    });
+    if (ajena) return error(res, 403, 'Esa cotización es de otro vendedor');
+    // El lead queda «Cotizado» la primera vez que se le manda la cotización.
+    if (nueva && cot.leadId) await store.actualizar('leads', l => {
+      const x = l.find(y => y.id === cot.leadId); if (!x || !(veTodo(u) || x.vendedorId === u.id)) return;
+      if (x.estado !== 'compro') x.estado = 'cotizado';
+      hist(x, u.nombre, 'Se le mandó cotización por ' + pesos(cot.total));
+    });
+    return ok(res, { cotizacion: cot, nueva });
+  }
+
   const tienda = await M.cargarTienda(); // el catálogo con las altas y cambios del administrador
 
   if (req.method === 'GET') {
@@ -177,6 +242,8 @@ async function manejar(req, res) {
       if (b.notaCliente) v.notaCliente = String(b.notaCliente).slice(0, 240);
       if (b.pagoInicial && +b.pagoInicial.monto > 0) { v.pagos.push({ id: id(6), cuando: ahora(), monto: Math.round(+b.pagoInicial.monto), metodo: String(b.pagoInicial.metodo || 'efectivo'), ref: String(b.pagoInicial.ref || '').slice(0, 60), quien: u.nombre }); v.estado = M.estadoPorPago(v); }
       await store.actualizar('ventas', l => { l.unshift(v); });
+      // Si el pedido sale de una cotización guardada, la cotización queda ligada a su pedido.
+      if (b.cotId) await store.actualizar('cotizaciones', l => { const x = l.find(y => y.id === String(b.cotId)); if (x && (esAdmin(u) || x.vendedorId === u.id)) { x.folio = folio; x.actualizado = ahora(); } });
       // Con liga de pago el lead queda «Cotizado» hasta que llegue el pago; una venta registrada a mano es «Compró».
       if (v.leadId) await store.actualizar('leads', l => {
         const x = l.find(y => y.id === v.leadId); if (!x) return;
