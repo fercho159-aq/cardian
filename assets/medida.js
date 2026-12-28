@@ -322,20 +322,49 @@ function dentro() {
   });
 }
 
-// ── Fotos en grande
+// ── Fotos en grande: flechas para pasar a la siguiente y botón para cotizar una como esa
 function fotos() {
-  const lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-label', 'Foto en grande');
-  lb.innerHTML = '<button type="button" aria-label="Cerrar">×</button><img alt=""><p></p>'; document.body.appendChild(lb);
-  const cierra = () => { lb.classList.remove('on'); document.documentElement.style.overflow = ''; };
-  lb.onclick = cierra; addEventListener('keydown', e => { if (e.key === 'Escape') cierra(); });
-  const abre = fig => { const i = $('img', fig), c = $('figcaption', fig); $('img', lb).src = i.currentSrc || i.src; $('img', lb).alt = i.alt; $('p', lb).textContent = c ? c.textContent : ''; lb.classList.add('on'); document.documentElement.style.overflow = 'hidden'; };
+  const lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Foto en grande');
+  lb.innerHTML = '<button type="button" class="x" aria-label="Cerrar">×</button><button type="button" class="ant" aria-label="Foto anterior">‹</button><button type="button" class="sig" aria-label="Foto siguiente">›</button><img alt=""><p></p><a class="btn gold" target="_blank" rel="noopener" href="#"></a>';
+  document.body.appendChild(lb);
+  const im = $('img', lb), pie = $('p', lb), cta = $('a', lb);
+  let lista = [], k = 0, origen = null;
+  const pinta = () => {
+    const fig = lista[k], i = $('img', fig), c = $('figcaption', fig), g = fig.dataset.g, n = fig.dataset.n || '', t = c ? c.textContent : '';
+    im.src = i.currentSrc || i.src; im.alt = i.alt;
+    pie.textContent = ''; if (n) { const b = document.createElement('b'); b.textContent = n; pie.appendChild(b); } pie.appendChild(document.createTextNode(t));
+    if (g === 'cocinas') { cta.textContent = 'Cotizar una cocina como esta'; cta.href = wa('Hola Cardian Muebles, quiero cotizar una cocina como la de la foto ' + n + ': ' + t + '.'); cta.dataset.producto = n + ' · ' + t; }
+    else if (g === 'closets') { cta.textContent = 'Cotizar un clóset como este'; cta.href = wa('Hola Cardian Muebles, quiero cotizar un clóset como el de la foto ' + n + ': ' + t + '.'); cta.dataset.producto = n + ' · ' + t; }
+    else { cta.textContent = 'Cotizar algo así'; cta.href = wa('Hola Cardian Muebles, quiero cotizar un mueble a la medida parecido a esta idea: ' + t + '.'); cta.dataset.producto = 'Idea: ' + t; }
+    $$('.ant, .sig', lb).forEach(b => { b.hidden = lista.length < 2; });
+  };
+  const oculta = () => { lb.classList.remove('on'); document.documentElement.style.overflow = ''; };
+  const cierra = () => { oculta(); if (origen) origen.focus({ preventScroll: true }); };
+  const mueve = d => { k = (k + d + lista.length) % lista.length; pinta(); };
+  lb.onclick = e => { if (e.target === lb || e.target === im) cierra(); };
+  $('.x', lb).onclick = cierra; $('.ant', lb).onclick = () => mueve(-1); $('.sig', lb).onclick = () => mueve(1);
+  cta.addEventListener('click', oculta); // el formulario de WhatsApp del sitio se abre encima
+  addEventListener('keydown', e => { if (!lb.classList.contains('on')) return; if (e.key === 'Escape') cierra(); else if (e.key === 'ArrowLeft') mueve(-1); else if (e.key === 'ArrowRight') mueve(1); });
+  let x0 = null; // deslizar con el dedo
+  lb.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  lb.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50 && lista.length > 1) mueve(dx < 0 ? 1 : -1); }, { passive: true });
+  const abre = fig => { origen = fig; lista = $$('figure[data-zoom][data-g="' + fig.dataset.g + '"]').filter(f => !f.hidden); k = Math.max(0, lista.indexOf(fig)); pinta(); lb.classList.add('on'); document.documentElement.style.overflow = 'hidden'; };
   $$('figure[data-zoom]').forEach(fig => { fig.tabIndex = 0; fig.setAttribute('role', 'button'); fig.onclick = () => abre(fig); fig.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abre(fig); } }; });
+}
+
+// ── Filtro de la galería de cocinas por distribución
+function filtro() {
+  const F = $('#filCocinas'), G = $('#galCocinas'); if (!F || !G) return;
+  $$('button', F).forEach(b => b.onclick = () => {
+    $$('button', F).forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+    $$('figure', G).forEach(f => { f.hidden = !!b.dataset.f && f.dataset.tipo !== b.dataset.f; });
+  });
 }
 
 function inicia() {
   const p = $('#perfil'); if (p) p.innerHTML = perfil();
   const e = $('#edif'); if (e) e.innerHTML = edificio();
-  configurador(); dentro(); fotos();
+  configurador(); dentro(); fotos(); filtro();
   // /cocinas y /closets abren esta misma página en su sección.
   const sec = { '/cocinas': '#cocinas', '/closets': '#closets' }[location.pathname.replace(/\/$/, '')];
   if (sec && !location.hash) {

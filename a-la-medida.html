@@ -44,13 +44,19 @@
   .linea .ir{display:inline-block;margin-top:10px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-bright);font-weight:500}
   /* galerías */
   figure[data-zoom]{cursor:zoom-in}
-  .gal{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:200px;gap:10px;grid-auto-flow:dense}
-  .gal figure,.mas figure,.ideas figure{margin:0;position:relative;border-radius:var(--r);overflow:hidden;background:var(--surface-2)}
-  .gal img{width:100%;height:100%;object-fit:cover;transition:transform .7s}
-  .gal figure:hover img,.mas figure:hover img,.ideas figure:hover img{transform:scale(1.04)}
-  .gal figcaption,.mas figcaption,.ideas figcaption{position:absolute;left:0;right:0;bottom:0;padding:30px 13px 11px;font-size:12.5px;color:#fff;background:linear-gradient(180deg,rgba(13,12,10,0),rgba(13,12,10,.8));pointer-events:none}
-  .gal .g22{grid-column:span 2;grid-row:span 2}
-  .gal .g12{grid-row:span 2}
+  .fil{margin-bottom:16px}
+  .cat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .cat figure,.mas figure,.ideas figure{margin:0;position:relative;border-radius:var(--r);overflow:hidden;background:var(--surface-2)}
+  .cat figure{aspect-ratio:4/3}
+  .cat figure[hidden]{display:none}
+  .cat img{width:100%;height:100%;object-fit:cover;transition:transform .7s}
+  .cat figure:hover img,.mas figure:hover img,.ideas figure:hover img{transform:scale(1.04)}
+  .cat figcaption,.mas figcaption,.ideas figcaption{position:absolute;left:0;right:0;bottom:0;padding:30px 13px 11px;font-size:12.5px;color:#fff;background:linear-gradient(180deg,rgba(13,12,10,0),rgba(13,12,10,.8));pointer-events:none}
+  .cod{position:absolute;left:10px;top:10px;background:rgba(13,12,10,.82);color:var(--ink-fg);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;padding:5px 10px;border-radius:999px;pointer-events:none}
+  .cat-cta{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:22px;border-radius:var(--r);background:var(--ink);color:var(--ink-fg);text-decoration:none;aspect-ratio:4/3}
+  .cat-cta b{font-size:clamp(17px,2vw,21px);font-weight:500;line-height:1.2}
+  .cat-cta span{font-size:13.5px;color:var(--ink-muted)}
+  .cat-cta em{font-style:normal;color:var(--gold-bright);font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin-top:8px;font-weight:500}
   .mas{columns:3;column-gap:10px}
   .mas figure{break-inside:avoid;margin-bottom:10px}
   .mas img{width:100%;height:auto;transition:transform .7s}
@@ -60,11 +66,17 @@
   .sub{margin:44px 0 18px}
   .sub h3{font-size:clamp(19px,2.4vw,24px)}
   .sub p{color:var(--muted);margin-top:6px;max-width:62ch}
-  .lb{position:fixed;inset:0;z-index:200;background:rgba(13,12,10,.94);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;cursor:zoom-out}
+  .lb{position:fixed;inset:0;z-index:200;background:rgba(13,12,10,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px 16px 22px}
   .lb.on{display:flex}
-  .lb img{max-width:100%;max-height:calc(100dvh - 110px);border-radius:var(--r);object-fit:contain}
+  .lb img{max-width:100%;max-height:calc(100dvh - 200px);border-radius:var(--r);object-fit:contain;cursor:zoom-out}
   .lb p{color:var(--ink-fg);font-size:14px;margin:0;text-align:center}
-  .lb button{position:absolute;right:14px;top:12px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:none;color:#fff;font-size:26px;line-height:1;cursor:pointer}
+  .lb p b{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-bright);font-weight:500;margin-bottom:2px}
+  .lb button{position:absolute;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(13,12,10,.6);color:#fff;font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0 0 3px}
+  .lb button[hidden]{display:none}
+  .lb .x{right:14px;top:12px}
+  .lb .ant,.lb .sig{top:50%;transform:translateY(-50%)}
+  .lb .ant{left:12px}
+  .lb .sig{right:12px}
   /* configurador */
   .conf{display:grid;grid-template-columns:1.2fr 1fr;gap:34px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--rl);padding:26px}
   .conf .tabs{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--bg);margin-bottom:12px}
@@ -123,7 +135,11 @@
   @media (max-width:900px){
     .mhero-g{grid-template-columns:1fr;gap:30px;padding-block:34px 44px}
     .conf{grid-template-columns:1fr;padding:16px;gap:22px}
-    .gal{grid-template-columns:1fr 1fr;grid-auto-rows:150px}
+    .cat{grid-template-columns:1fr 1fr;gap:8px}
+    .cat figure,.cat-cta{aspect-ratio:1/1}
+    .cat figcaption{font-size:12px;padding:26px 10px 9px}
+    .cat-cta{padding:14px}
+    .cat-cta span{display:none}
     .mas{columns:2}
     .ideas{grid-template-columns:1fr 1fr}
   }
@@ -168,23 +184,28 @@
 <section class="section tight" id="trabajos" style="padding-top:8px"><div class="wrap">
   <div class="lineas">
     <a class="linea reveal" href="#cocinas"><img src="/img/cocina-nogal.jpg" alt="Cocina integral lineal en nogal" width="1216" height="878" loading="lazy"><div class="t"><h2>Cocinas integrales</h2><p>En una pared, en escuadra, en U, con barra o con isla.</p><span class="ir">Ver cocinas →</span></div></a>
-    <a class="linea reveal" style="--d:100ms" href="#closets"><img src="/img/closet-tv.jpg" alt="Clóset de pared completa con nicho para TV" width="1024" height="768" loading="lazy"><div class="t"><h2>Clósets y vestidores</h2><p>De pared completa, vestidores y muebles de recámara.</p><span class="ir">Ver clósets →</span></div></a>
+    <a class="linea reveal" style="--d:100ms" href="#closets"><img src="/img/closet-arena-abierto.jpg" alt="Clóset de pared completa abierto, con cajones y entrepaños" width="960" height="1280" loading="lazy" style="object-position:50% 58%"><div class="t"><h2>Clósets y vestidores</h2><p>De pared completa, vestidores y muebles de recámara.</p><span class="ir">Ver clósets →</span></div></a>
   </div>
 </div></section>
 
 <section class="section" id="cocinas"><div class="wrap">
   <div class="section-head reveal"><div><div class="eyebrow">Cocinas integrales</div><h2>Tu cocina, pensada para tu espacio</h2><p>Tú eliges la distribución, el color y la cubierta. Nosotros la fabricamos con tus medidas y la instalamos.</p></div><a class="more" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20una%20cocina%20integral%20a%20la%20medida.%20" data-producto="Cocina a la medida" target="_blank" rel="noopener">Cotizar mi cocina →</a></div>
-  <div class="gal reveal">
-    <figure data-zoom class="g22"><img src="/img/cocina-nocturna.jpg" alt="Cocina integral en U en tono oscuro con iluminación LED" width="1280" height="960" loading="lazy"><figcaption>En U, tono oscuro con luz LED</figcaption></figure>
-    <figure data-zoom class="g12"><img src="/img/cocina-ceniza.jpg" alt="Cocina integral en escuadra en gris madera con luz bajo las alacenas" width="768" height="1024" loading="lazy"><figcaption>En escuadra, gris madera</figcaption></figure>
-    <figure data-zoom><img src="/img/cocina-onix.jpg" alt="Cocina integral lineal en negro mate con cajones en madera" width="1280" height="960" loading="lazy"><figcaption>Lineal, negro mate con madera</figcaption></figure>
-    <figure data-zoom><img src="/img/cocina-nogal.jpg" alt="Cocina integral lineal en nogal con cubierta negra" width="1216" height="878" loading="lazy"><figcaption>Lineal en nogal</figcaption></figure>
-    <figure data-zoom><img src="/img/cocina-bruma.jpg" alt="Cocina integral en escuadra en beige brillante y negro" width="1280" height="960" loading="lazy"><figcaption>En escuadra, beige y negro</figcaption></figure>
-    <figure data-zoom class="g12"><img src="/img/cocina-compacta.jpg" alt="Cocineta compacta en negro con tarja" width="960" height="1280" loading="lazy"><figcaption>Cocineta compacta</figcaption></figure>
-    <figure data-zoom class="g22"><img src="/img/cocina-calacatta.jpg" alt="Cocina con cubierta tipo mármol y frentes de madera" width="1280" height="720" loading="lazy"><figcaption>Cubierta tipo mármol, frentes de madera</figcaption></figure>
-    <figure data-zoom><img src="/img/cocina-marquina.jpg" alt="Cocina integral en madera con salpicadero tipo mármol negro" width="1280" height="960" loading="lazy"><figcaption>Madera con salpicadero tipo mármol</figcaption></figure>
+  <div class="dist fil reveal" id="filCocinas" role="group" aria-label="Filtrar cocinas por distribución"><button type="button" class="on" data-f="" aria-pressed="true">Todas</button><button type="button" data-f="lineal" aria-pressed="false">Lineales</button><button type="button" data-f="escuadra" aria-pressed="false">En escuadra o en U</button><button type="button" data-f="barra" aria-pressed="false">Con barra</button></div>
+  <div class="cat reveal" id="galCocinas">
+    <figure data-zoom data-g="cocinas" data-n="Cocina 1" data-tipo="escuadra"><img src="/img/cocina-nocturna.jpg" alt="Cocina integral en U en tono oscuro con iluminación LED" width="1280" height="960" loading="lazy"><span class="cod">Cocina 1</span><figcaption>En U, tono oscuro con luz LED</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 2" data-tipo="lineal"><img src="/img/cocina-humo.jpg" alt="Cocina integral lineal en gris con repisas iluminadas y luz LED" width="1280" height="960" loading="lazy"><span class="cod">Cocina 2</span><figcaption>Lineal en gris, con repisas iluminadas</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 3" data-tipo="escuadra"><img src="/img/cocina-bruma.jpg" alt="Cocina integral en escuadra en beige brillante y negro" width="1280" height="960" loading="lazy"><span class="cod">Cocina 3</span><figcaption>En escuadra, beige y negro</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 4" data-tipo="lineal"><img src="/img/cocina-onix.jpg" alt="Cocina integral lineal en negro mate con cajones en madera" width="1280" height="960" loading="lazy"><span class="cod">Cocina 4</span><figcaption>Lineal, negro mate con madera</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 5" data-tipo="barra"><img src="/img/cocina-granito.jpg" alt="Cocina integral con barra, muebles en madera y cubierta tipo granito negro" width="1280" height="851" loading="lazy"><span class="cod">Cocina 5</span><figcaption>Con barra, madera y cubierta tipo granito</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 6" data-tipo="lineal"><img src="/img/cocina-nogal.jpg" alt="Cocina integral lineal en nogal con cubierta negra" width="1216" height="878" loading="lazy"><span class="cod">Cocina 6</span><figcaption>Lineal en nogal</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 7" data-tipo="escuadra"><img src="/img/cocina-ceniza.jpg" alt="Cocina integral en escuadra en gris madera con luz bajo las alacenas" width="768" height="1024" loading="lazy"><span class="cod">Cocina 7</span><figcaption>En escuadra, gris madera</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 8" data-tipo="lineal"><img src="/img/cocina-marquina.jpg" alt="Cocina integral en madera con salpicadero tipo mármol negro" width="1280" height="960" loading="lazy"><span class="cod">Cocina 8</span><figcaption>Lineal, madera con salpicadero tipo mármol</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 9" data-tipo="escuadra"><img src="/img/cocina-calacatta.jpg" alt="Cocina con cubierta tipo mármol y frentes de madera" width="1280" height="720" loading="lazy"><span class="cod">Cocina 9</span><figcaption>En escuadra, cubierta tipo mármol</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 10" data-tipo="barra"><img src="/img/cocina-vino.jpg" alt="Cocina integral en rojo vino con barra y cubierta blanca" width="1280" height="960" loading="lazy"><span class="cod">Cocina 10</span><figcaption>Con barra, en rojo vino</figcaption></figure>
+    <figure data-zoom data-g="cocinas" data-n="Cocina 11" data-tipo="lineal"><img src="/img/cocina-compacta.jpg" alt="Cocineta compacta en negro con tarja" width="960" height="1280" loading="lazy"><span class="cod">Cocina 11</span><figcaption>Cocineta compacta en negro</figcaption></figure>
+    <a class="cat-cta" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20una%20cocina%20integral%20a%20la%20medida.%20" data-producto="Cocina a la medida" target="_blank" rel="noopener"><b>¿Tienes otra idea?</b><span>La diseñamos desde cero, con tus medidas.</span><em>Cotizar sin costo →</em></a>
   </div>
-  <p class="note" style="margin-top:12px">Cocinas fabricadas por Cardian Muebles. Toca una foto para verla en grande.</p>
+  <p class="note" style="margin-top:12px">Toca una foto para verla en grande y cotizar una como esa.</p>
 
   <div class="sub reveal" id="arma"><h3>Arma la tuya: elige distribución y colores</h3><p>Prueba cómo se vería y pídenos la cotización. Todas se ajustan a las medidas reales de tu cocina.</p></div>
   <div class="conf reveal">
@@ -205,11 +226,11 @@
   </div>
 
   <div class="two" style="margin-top:48px">
-    <div class="reveal"><div class="eyebrow">Medidas</div><h3 style="font-size:clamp(19px,2.4vw,24px);margin-top:8px">Pensadas para cocinar cómodo</h3>
-      <p class="muted" style="margin-top:8px;max-width:54ch">Partimos de las medidas con las que se fabrican las cocinas integrales, para que tu estufa, tarja y refrigerador entren sin adaptaciones, y las ajustamos a tu espacio.</p>
-      <ul class="lista"><li>Cubierta a 90 cm del piso<small>La altura cómoda para picar y lavar de pie.</small></li><li>Muebles de 60 cm de fondo<small>Caben parrillas, tarjas y hornos estándar.</small></li>
-        <li>Alacenas a 1.50 m<small>Dejan 60 cm libres sobre la cubierta.</small></li><li>Pasillo de 1 m o más<small>Para abrir puertas y cajones sin estorbar.</small></li></ul></div>
-    <div class="lamina reveal" style="--d:100ms" id="perfil"></div>
+    <div class="reveal"><div class="eyebrow">A tu gusto</div><h3 style="font-size:clamp(19px,2.4vw,24px);margin-top:8px">Lo que puedes pedir en tu cocina</h3>
+      <p class="muted" style="margin-top:8px;max-width:54ch">Cada cocina se diseña para la casa donde va. Esto es lo que más nos piden:</p>
+      <ul class="lista dos"><li>Barra desayunador o isla<small>Para preparar, desayunar y unir la cocina con el comedor.</small></li><li>Alacenas hasta arriba<small>Más guardado, con puertas lisas o con vidrio.</small></li><li>Torre para horno y microondas<small>Tus aparatos empotrados, a buena altura.</small></li><li>Cajones para ollas y cubiertos<small>Todo a la mano, junto a la parrilla.</small></li><li>Iluminación LED<small>Bajo las alacenas y en las repisas.</small></li><li>Espacio para tus electrodomésticos<small>Refrigerador, estufa y campana, a su medida.</small></li></ul></div>
+    <div class="reveal" style="--d:100ms"><div class="lamina" id="perfil"></div>
+      <p class="note" style="margin-top:10px">Partimos de las medidas con las que se fabrican las cocinas integrales (cubierta a 90 cm, muebles de 60 cm de fondo y alacenas a 1.50 m) y las ajustamos a tu espacio.</p></div>
   </div>
 </div></section>
 
@@ -231,20 +252,20 @@
 
   <div class="sub reveal"><h3>Trabajos entregados</h3><p>Clósets y vestidores fabricados por Cardian Muebles.</p></div>
   <div class="mas reveal">
-    <figure data-zoom><img src="/img/closet-led.jpg" alt="Clóset a la medida abierto con entrepaños, cajones y luz LED" width="960" height="1280" loading="lazy"><figcaption>Clóset con luz LED integrada</figcaption></figure>
-    <figure data-zoom><img src="/img/closet-roble-2.jpg" alt="Vestidor a la medida con cajones y charolas extraíbles" width="960" height="1280" loading="lazy"><figcaption>Vestidor con cajones y charolas extraíbles</figcaption></figure>
-    <figure data-zoom><img src="/img/closet-tv.jpg" alt="Clóset de pared completa con nicho para televisión y cajonera" width="1024" height="768" loading="lazy"><figcaption>Clóset con nicho para TV</figcaption></figure>
-    <figure data-zoom><img src="/img/closet-grafito.jpg" alt="Vestidor a la medida en gris con iluminación LED" width="769" height="1024" loading="lazy"><figcaption>Vestidor en gris con luz LED</figcaption></figure>
-    <figure data-zoom><img src="/img/vestidor-roble.jpg" alt="Vestidor a la medida con muebles en los dos lados" width="975" height="1280" loading="lazy"><figcaption>Vestidor de dos lados</figcaption></figure>
-    <figure data-zoom><img src="/img/closet-roble.jpg" alt="Vestidor a la medida con maleteros hasta el techo" width="960" height="1280" loading="lazy"><figcaption>Vestidor con maleteros hasta el techo</figcaption></figure>
+    <figure data-zoom data-g="closets" data-n="Clóset 1"><img src="/img/closet-led.jpg" alt="Clóset a la medida abierto con entrepaños, cajones y luz LED" width="960" height="1280" loading="lazy"><span class="cod">Clóset 1</span><figcaption>Clóset con luz LED integrada</figcaption></figure>
+    <figure data-zoom data-g="closets" data-n="Clóset 2"><img src="/img/closet-roble-2.jpg" alt="Vestidor a la medida con cajones y charolas extraíbles" width="960" height="1280" loading="lazy"><span class="cod">Clóset 2</span><figcaption>Vestidor con cajones y charolas extraíbles</figcaption></figure>
+    <figure data-zoom data-g="closets" data-n="Clóset 3"><img src="/img/closet-tv.jpg" alt="Clóset de pared completa con nicho para televisión y cajonera" width="1024" height="768" loading="lazy"><span class="cod">Clóset 3</span><figcaption>Clóset con nicho para TV</figcaption></figure>
+    <figure data-zoom data-g="closets" data-n="Clóset 4"><img src="/img/closet-grafito.jpg" alt="Vestidor a la medida en gris con iluminación LED" width="769" height="1024" loading="lazy"><span class="cod">Clóset 4</span><figcaption>Vestidor en gris con luz LED</figcaption></figure>
+    <figure data-zoom data-g="closets" data-n="Clóset 5"><img src="/img/vestidor-roble.jpg" alt="Vestidor a la medida con muebles en los dos lados" width="975" height="1280" loading="lazy"><span class="cod">Clóset 5</span><figcaption>Vestidor de dos lados</figcaption></figure>
+    <figure data-zoom data-g="closets" data-n="Clóset 6"><img src="/img/closet-roble.jpg" alt="Vestidor a la medida con maleteros hasta el techo" width="960" height="1280" loading="lazy"><span class="cod">Clóset 6</span><figcaption>Vestidor con maleteros hasta el techo</figcaption></figure>
   </div>
 
   <div class="sub reveal"><h3>¿Tienes una idea o una foto?</h3><p>Mándanosla y la fabricamos a tu medida. Estas son algunas ideas para inspirarte.</p></div>
   <div class="ideas reveal">
-    <figure data-zoom><img src="/img/idea-closet-olivo.jpg" alt="Idea de diseño: dos tonos con espejo y repisas iluminadas" width="1143" height="1280" loading="lazy"><figcaption>Dos tonos con espejo y repisas iluminadas</figcaption></figure>
-    <figure data-zoom><img src="/img/idea-vestidor-gris.jpg" alt="Idea de diseño: vestidor con isla central" width="1199" height="1280" loading="lazy"><figcaption>Vestidor con isla central</figcaption></figure>
-    <figure data-zoom><img src="/img/idea-recibidor.jpg" alt="Idea de diseño: recibidor con banca y espejo" width="937" height="1150" loading="lazy"><figcaption>Recibidor con banca y espejo</figcaption></figure>
-    <figure data-zoom><img src="/img/idea-closet-blanco.jpg" alt="Idea de diseño: blanco con nicho en madera" width="998" height="986" loading="lazy"><figcaption>Blanco con nicho en madera</figcaption></figure>
+    <figure data-zoom data-g="ideas"><img src="/img/idea-closet-olivo.jpg" alt="Idea de diseño: dos tonos con espejo y repisas iluminadas" width="1143" height="1280" loading="lazy"><figcaption>Dos tonos con espejo y repisas iluminadas</figcaption></figure>
+    <figure data-zoom data-g="ideas"><img src="/img/idea-vestidor-gris.jpg" alt="Idea de diseño: vestidor con isla central" width="1199" height="1280" loading="lazy"><figcaption>Vestidor con isla central</figcaption></figure>
+    <figure data-zoom data-g="ideas"><img src="/img/idea-recibidor.jpg" alt="Idea de diseño: recibidor con banca y espejo" width="937" height="1150" loading="lazy"><figcaption>Recibidor con banca y espejo</figcaption></figure>
+    <figure data-zoom data-g="ideas"><img src="/img/idea-closet-blanco.jpg" alt="Idea de diseño: blanco con nicho en madera" width="998" height="986" loading="lazy"><figcaption>Blanco con nicho en madera</figcaption></figure>
   </div>
   <p class="note" style="margin-top:12px">Imágenes de referencia para inspirarte. Cada mueble se fabrica con tus medidas y acabados.</p>
 </div></section>
