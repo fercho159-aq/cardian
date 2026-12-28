@@ -155,7 +155,7 @@
   function header() {
     const path = location.pathname.replace(/\/$/, '') || '/';
     const here = path + location.search; const cur = (h) => (here === h || (h.indexOf('?') < 0 && h !== '/' && path.startsWith(h))) ? ' aria-current="page"' : '';
-    const links = [['/catalogo?c=salas', 'Salas'], ['/catalogo?c=comedores', 'Comedores'], ['/catalogos', 'Catálogos'], ['/envios', 'Envíos'], ['/proyectos', 'Proyectos']];
+    const links = [['/catalogo?c=salas', 'Salas'], ['/catalogo?c=comedores', 'Comedores'], ['/a-la-medida', 'Cocinas y clósets'], ['/catalogos', 'Catálogos'], ['/envios', 'Envíos'], ['/proyectos', 'Proyectos']];
     const nav = links.map(([h, t]) => `<a href="${h}"${cur(h)}>${t}</a>`).join('');
     return `
     <div class="promo" aria-label="Promociones"><div class="wrap"><div class="track">
@@ -176,7 +176,7 @@
     return `<footer class="site"><div class="wrap">
       <div class="top">
         <div class="brand"><img src="/img/logo.png" alt="Cardian Muebles"><p>Salas y comedores con precio directo. Envío a todo México.</p></div>
-        <div><h4>Catálogo</h4><ul><li><a href="/catalogo?c=salas">Salas</a></li><li><a href="/catalogo?c=comedores">Comedores</a></li><li><a href="/catalogo?stock=inmediata">Entrega inmediata</a></li><li><a href="/catalogos">Catálogos en PDF</a></li></ul></div>
+        <div><h4>Catálogo</h4><ul><li><a href="/catalogo?c=salas">Salas</a></li><li><a href="/catalogo?c=comedores">Comedores</a></li><li><a href="/a-la-medida">Cocinas y clósets a la medida</a></li><li><a href="/catalogo?stock=inmediata">Entrega inmediata</a></li><li><a href="/catalogos">Catálogos en PDF</a></li></ul></div>
         <div><h4>Ayuda</h4><ul><li><a href="/como-comprar">Cómo comprar</a></li><li><a href="/ayuda">Guías en video</a></li><li><a href="/envios">Envíos y entregas</a></li><li><a href="/pagos">Pagos y garantía</a></li><li><a href="/preguntas">Preguntas frecuentes</a></li><li><a href="/contacto">Contacto</a></li></ul></div>
         <div><h4>Empresa</h4><ul><li><a href="/nosotros">Nosotros y fábrica</a></li><li><a href="/proyectos">Hoteles y oficinas</a></li><li><a href="${D.brand.ig}" target="_blank" rel="noopener">Instagram</a></li><li><a href="${D.brand.fb}" target="_blank" rel="noopener">Facebook</a></li><li><a href="/privacidad">Aviso de privacidad</a></li><li><a href="/terminos">Términos de compra</a></li></ul></div>
       </div>

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cocinas integrales y clósets a la medida en CDMX y Estado de México · Cardian Muebles</title>
+<meta name="description" content="Fabricamos e instalamos cocinas integrales, clósets y vestidores a la medida, directo de nuestra fábrica. Cotiza sin costo en Ciudad de México y Estado de México.">
+<link rel="canonical" href="https://cardianmuebles.com/a-la-medida">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cocinas y clósets a la medida · Cardian Muebles">
+<meta property="og:description" content="Cocinas integrales, clósets y vestidores hechos a tu medida. Cotiza sin costo en Ciudad de México y Estado de México.">
+<meta property="og:image" content="https://cardianmuebles.com/img/cocina-nocturna.jpg">
+<meta property="og:url" content="https://cardianmuebles.com/a-la-medida">
+<link rel="icon" href="/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  section[id],div[id="arma"]{scroll-margin-top:84px}
+  /* portada */
+  .mhero{overflow:hidden}
+  .mhero-g{display:grid;grid-template-columns:1fr 1.05fr;gap:48px;align-items:center;padding-block:54px 62px}
+  .mhero h1{font-size:clamp(32px,4.8vw,54px);font-weight:500;margin-top:14px;animation:rise .8s .1s both}
+  .mhero h1 em{font-style:normal;color:var(--gold-bright)}
+  .mhero p{color:var(--ink-muted);font-weight:300;font-size:16.5px;max-width:50ch;margin:16px 0 0;animation:rise .8s .25s both}
+  .mhero .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px;animation:rise .8s .4s both}
+  .mhero-l{list-style:none;padding:0;margin:26px 0 0;display:flex;gap:10px 22px;flex-wrap:wrap;font-size:13px;color:var(--ink-muted);animation:rise .8s .5s both}
+  .mhero-l li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold-bright);margin-right:8px;vertical-align:2px}
+  .mhero-f{position:relative;padding-bottom:64px;animation:fadeIn 1s .2s both}
+  .mhero-f figure{margin:0;border-radius:var(--rl);overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.85);position:relative;background:var(--ink-2)}
+  .mhero-f img{width:100%;height:100%;object-fit:cover}
+  .mhero-f .f1{aspect-ratio:4/3;width:86%}
+  .mhero-f .f2{position:absolute;right:0;bottom:0;width:38%;aspect-ratio:3/4;border:5px solid var(--ink)}
+  .etq{position:absolute;left:12px;bottom:12px;background:rgba(13,12,10,.82);color:var(--ink-fg);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;padding:6px 11px;border-radius:999px}
+  /* dos líneas */
+  .lineas{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .linea{position:relative;display:block;border-radius:var(--rl);overflow:hidden;aspect-ratio:16/10;color:#fff;text-decoration:none;background:var(--ink)}
+  .linea img{width:100%;height:100%;object-fit:cover;transition:transform .8s}
+  .linea:hover img{transform:scale(1.05)}
+  .linea::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,12,10,0) 38%,rgba(13,12,10,.88) 100%)}
+  .linea .t{position:absolute;left:22px;right:22px;bottom:20px;z-index:1}
+  .linea h2{font-size:clamp(21px,2.7vw,28px);color:#fff}
+  .linea p{font-size:13.5px;color:rgba(255,255,255,.84);margin:5px 0 0}
+  .linea .ir{display:inline-block;margin-top:10px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-bright);font-weight:500}
+  /* galerías */
+  figure[data-zoom]{cursor:zoom-in}
+  .gal{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:200px;gap:10px;grid-auto-flow:dense}
+  .gal figure,.mas figure,.ideas figure{margin:0;position:relative;border-radius:var(--r);overflow:hidden;background:var(--surface-2)}
+  .gal img{width:100%;height:100%;object-fit:cover;transition:transform .7s}
+  .gal figure:hover img,.mas figure:hover img,.ideas figure:hover img{transform:scale(1.04)}
+  .gal figcaption,.mas figcaption,.ideas figcaption{position:absolute;left:0;right:0;bottom:0;padding:30px 13px 11px;font-size:12.5px;color:#fff;background:linear-gradient(180deg,rgba(13,12,10,0),rgba(13,12,10,.8));pointer-events:none}
+  .gal .g22{grid-column:span 2;grid-row:span 2}
+  .gal .g12{grid-row:span 2}
+  .mas{columns:3;column-gap:10px}
+  .mas figure{break-inside:avoid;margin-bottom:10px}
+  .mas img{width:100%;height:auto;transition:transform .7s}
+  .ideas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .ideas figure{aspect-ratio:3/4}
+  .ideas img{width:100%;height:100%;object-fit:cover;transition:transform .7s}
+  .sub{margin:44px 0 18px}
+  .sub h3{font-size:clamp(19px,2.4vw,24px)}
+  .sub p{color:var(--muted);margin-top:6px;max-width:62ch}
+  .lb{position:fixed;inset:0;z-index:200;background:rgba(13,12,10,.94);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;cursor:zoom-out}
+  .lb.on{display:flex}
+  .lb img{max-width:100%;max-height:calc(100dvh - 110px);border-radius:var(--r);object-fit:contain}
+  .lb p{color:var(--ink-fg);font-size:14px;margin:0;text-align:center}
+  .lb button{position:absolute;right:14px;top:12px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:none;color:#fff;font-size:26px;line-height:1;cursor:pointer}
+  /* configurador */
+  .conf{display:grid;grid-template-columns:1.2fr 1fr;gap:34px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--rl);padding:26px}
+  .conf .tabs{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--bg);margin-bottom:12px}
+  .conf .tabs button{border:0;background:none;border-radius:999px;padding:8px 16px;font:inherit;font-size:13px;cursor:pointer;color:var(--fg)}
+  .conf .tabs button.on{background:var(--fg);color:var(--bg)}
+  .lienzo{background:linear-gradient(180deg,#f3eee5,#ece5d8);border:1px solid var(--line);border-radius:var(--rl);padding:16px}
+  .lienzo.plano{background:var(--surface)}
+  .lienzo svg{display:block;width:100%;height:auto}
+  .conf h3{font-size:clamp(20px,2.4vw,26px)}
+  .conf .desc{color:var(--muted);margin:8px 0 12px;font-size:14.5px}
+  .mchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+  .mchips span{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted);background:var(--bg)}
+  .opc{margin-bottom:16px}
+  .opc h4{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:var(--muted);margin-bottom:9px}
+  .opc h4 span{color:var(--fg);letter-spacing:0;text-transform:none;font-weight:600;font-size:13.5px;margin-left:6px}
+  .dist{display:flex;gap:6px;flex-wrap:wrap}
+  .dist button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;color:var(--fg)}
+  .dist button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+  .msw{display:flex;gap:9px;flex-wrap:wrap}
+  .msw button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(23,20,15,.25);cursor:pointer;padding:0;outline-offset:3px}
+  .msw button.on{outline:2px solid var(--gold)}
+  .chk{display:flex;gap:9px;align-items:center;font-size:14px;margin:2px 0 18px;cursor:pointer}
+  .chk input{width:18px;height:18px;accent-color:var(--gold)}
+  .conf details{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+  .conf summary{cursor:pointer;font-weight:500;font-size:14px}
+  .conf details h5{margin:12px 0 5px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500}
+  .conf details ul{margin:0;padding-left:18px;font-size:13.5px;display:grid;gap:2px}
+  .conf details small{color:var(--muted)}
+  /* medidas */
+  .lamina{background:var(--surface);border:1px solid var(--line);border-radius:var(--rl);padding:18px}
+  .lamina svg{display:block;width:100%;height:auto}
+  .lista{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:11px}
+  .lista li{padding-left:26px;position:relative;font-size:14.5px}
+  .lista li::before{content:"";position:absolute;left:0;top:7px;width:14px;height:8px;border-left:2px solid var(--gold);border-bottom:2px solid var(--gold);transform:rotate(-45deg)}
+  .lista li small{display:block;color:var(--muted);font-size:13px}
+  .lista.dos{grid-template-columns:1fr 1fr;gap:14px 22px}
+  /* clóset por fuera y por dentro */
+  .dentro{position:relative;aspect-ratio:3/4;border-radius:var(--rl);overflow:hidden;background:var(--surface-2);max-width:480px;width:100%;justify-self:center}
+  .dentro img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s}
+  .dentro img.on{opacity:1}
+  .sw2{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:inline-flex;background:rgba(13,12,10,.82);border-radius:999px;padding:4px;white-space:nowrap}
+  .sw2 button{border:0;background:none;color:var(--ink-fg);border-radius:999px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer}
+  .sw2 button.on{background:var(--gold);color:var(--ink);font-weight:500}
+  /* edificios */
+  .band h2{font-weight:500}
+  .band .lista li small{color:var(--ink-muted)}
+  .band .lista li::before{border-color:var(--gold-bright)}
+  .edif{background:var(--ink-2);border:1px solid #3a3424;border-radius:var(--rl);padding:20px 20px 16px}
+  .edif svg{display:block;width:100%;height:auto;max-width:460px;margin:0 auto}
+  .edif p{font-size:13px;text-align:center;margin:8px auto 0;color:var(--ink-muted)}
+  .steps.four{grid-template-columns:repeat(4,1fr)}
+  .fin{text-align:center}
+  .fin p{color:var(--ink-muted);margin:10px auto 22px;max-width:52ch}
+  .fin small{display:block;margin-top:16px;color:var(--ink-muted);font-size:13px}
+  @media (max-width:1000px){.steps.four{grid-template-columns:1fr 1fr}}
+  @media (max-width:900px){
+    .mhero-g{grid-template-columns:1fr;gap:30px;padding-block:34px 44px}
+    .conf{grid-template-columns:1fr;padding:16px;gap:22px}
+    .gal{grid-template-columns:1fr 1fr;grid-auto-rows:150px}
+    .mas{columns:2}
+    .ideas{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:640px){
+    .lineas{grid-template-columns:1fr}
+    .linea{aspect-ratio:4/3}
+    .lista.dos{grid-template-columns:1fr}
+    .steps.four{grid-template-columns:1fr}
+    .lienzo{padding:10px}
+    .lamina{padding:12px}
+  }
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+
+<section class="band mhero">
+  <div class="wrap mhero-g">
+    <div>
+      <div class="eyebrow">A la medida · Cocinas y clósets</div>
+      <h1>Cocinas y clósets <em>hechos a tu medida</em></h1>
+      <p>Diseñamos, fabricamos e instalamos tu cocina integral, clóset o vestidor con las medidas exactas de tu espacio. Directo de nuestra fábrica, sin intermediarios.</p>
+      <div class="cta"><a class="btn gold" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20un%20mueble%20a%20la%20medida.%20" data-producto="A la medida" target="_blank" rel="noopener">Cotizar sin costo</a><a class="btn light" href="#trabajos">Ver trabajos</a></div>
+      <ul class="mhero-l"><li>Cotización sin costo</li><li>Ciudad de México y Estado de México</li><li>Paga a meses según tu tarjeta</li></ul>
+    </div>
+    <div class="mhero-f">
+      <figure class="f1"><img src="/img/cocina-nocturna.jpg" alt="Cocina integral en U fabricada por Cardian Muebles" width="1280" height="960" fetchpriority="high"><span class="etq">Cocinas integrales</span></figure>
+      <figure class="f2"><img src="/img/closet-led.jpg" alt="Clóset a la medida con luz LED fabricado por Cardian Muebles" width="960" height="1280" ><span class="etq">Clósets</span></figure>
+    </div>
+  </div>
+</section>
+
+<section class="section tight"><div class="wrap">
+  <div class="assure">
+    <div><b>Hecho en nuestra fábrica</b>Precio directo, sin intermediarios</div>
+    <div><b>A tus medidas</b>Lo diseñamos para tu espacio antes de fabricar</div>
+    <div><b>Cotización sin costo</b>Por WhatsApp y sin compromiso</div>
+    <div><b>CDMX y Estado de México</b>Fabricación e instalación</div>
+  </div>
+</div></section>
+
+<section class="section tight" id="trabajos" style="padding-top:8px"><div class="wrap">
+  <div class="lineas">
+    <a class="linea reveal" href="#cocinas"><img src="/img/cocina-nogal.jpg" alt="Cocina integral lineal en nogal" width="1216" height="878" loading="lazy"><div class="t"><h2>Cocinas integrales</h2><p>En una pared, en escuadra, en U, con barra o con isla.</p><span class="ir">Ver cocinas →</span></div></a>
+    <a class="linea reveal" style="--d:100ms" href="#closets"><img src="/img/closet-tv.jpg" alt="Clóset de pared completa con nicho para TV" width="1024" height="768" loading="lazy"><div class="t"><h2>Clósets y vestidores</h2><p>De pared completa, vestidores y muebles de recámara.</p><span class="ir">Ver clósets →</span></div></a>
+  </div>
+</div></section>
+
+<section class="section" id="cocinas"><div class="wrap">
+  <div class="section-head reveal"><div><div class="eyebrow">Cocinas integrales</div><h2>Tu cocina, pensada para tu espacio</h2><p>Tú eliges la distribución, el color y la cubierta. Nosotros la fabricamos con tus medidas y la instalamos.</p></div><a class="more" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20una%20cocina%20integral%20a%20la%20medida.%20" data-producto="Cocina a la medida" target="_blank" rel="noopener">Cotizar mi cocina →</a></div>
+  <div class="gal reveal">
+    <figure data-zoom class="g22"><img src="/img/cocina-nocturna.jpg" alt="Cocina integral en U en tono oscuro con iluminación LED" width="1280" height="960" loading="lazy"><figcaption>En U, tono oscuro con luz LED</figcaption></figure>
+    <figure data-zoom class="g12"><img src="/img/cocina-ceniza.jpg" alt="Cocina integral en escuadra en gris madera con luz bajo las alacenas" width="768" height="1024" loading="lazy"><figcaption>En escuadra, gris madera</figcaption></figure>
+    <figure data-zoom><img src="/img/cocina-onix.jpg" alt="Cocina integral lineal en negro mate con cajones en madera" width="1280" height="960" loading="lazy"><figcaption>Lineal, negro mate con madera</figcaption></figure>
+    <figure data-zoom><img src="/img/cocina-nogal.jpg" alt="Cocina integral lineal en nogal con cubierta negra" width="1216" height="878" loading="lazy"><figcaption>Lineal en nogal</figcaption></figure>
+    <figure data-zoom><img src="/img/cocina-bruma.jpg" alt="Cocina integral en escuadra en beige brillante y negro" width="1280" height="960" loading="lazy"><figcaption>En escuadra, beige y negro</figcaption></figure>
+    <figure data-zoom class="g12"><img src="/img/cocina-compacta.jpg" alt="Cocineta compacta en negro con tarja" width="960" height="1280" loading="lazy"><figcaption>Cocineta compacta</figcaption></figure>
+    <figure data-zoom class="g22"><img src="/img/cocina-calacatta.jpg" alt="Cocina con cubierta tipo mármol y frentes de madera" width="1280" height="720" loading="lazy"><figcaption>Cubierta tipo mármol, frentes de madera</figcaption></figure>
+    <figure data-zoom><img src="/img/cocina-marquina.jpg" alt="Cocina integral en madera con salpicadero tipo mármol negro" width="1280" height="960" loading="lazy"><figcaption>Madera con salpicadero tipo mármol</figcaption></figure>
+  </div>
+  <p class="note" style="margin-top:12px">Cocinas fabricadas por Cardian Muebles. Toca una foto para verla en grande.</p>
+
+  <div class="sub reveal" id="arma"><h3>Arma la tuya: elige distribución y colores</h3><p>Prueba cómo se vería y pídenos la cotización. Todas se ajustan a las medidas reales de tu cocina.</p></div>
+  <div class="conf reveal">
+    <div>
+      <div class="tabs" id="cTabs" role="group" aria-label="Qué ver"><button type="button" class="on" data-tab="3d">Vista</button><button type="button" data-tab="plano">Plano con medidas</button></div>
+      <div class="lienzo" id="lienzo"></div>
+      <p class="note" style="margin-top:10px">Ilustración de referencia. El diseño final se hace con las medidas de tu cocina.</p>
+    </div>
+    <div>
+      <div class="opc"><h4>Distribución</h4><div class="dist" id="cDist" role="group" aria-label="Distribución de la cocina"></div></div>
+      <h3 id="cNombre"></h3><p class="desc" id="cDesc"></p><div class="mchips" id="cChips"></div>
+      <div class="opc"><h4>Color de frentes<span id="nF"></span></h4><div class="msw" id="swF"></div></div>
+      <div class="opc"><h4>Cubierta<span id="nC"></span></h4><div class="msw" id="swC"></div></div>
+      <label class="chk"><input type="checkbox" id="dos"> Alacenas en blanco (dos tonos)</label>
+      <a class="btn gold block" id="cot" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20una%20cocina%20integral%20a%20la%20medida.%20" data-producto="Cocina a la medida" target="_blank" rel="noopener">Cotizar esta cocina sin costo</a>
+      <details><summary>Ver qué muebles lleva</summary><div id="cLleva"></div></details>
+    </div>
+  </div>
+
+  <div class="two" style="margin-top:48px">
+    <div class="reveal"><div class="eyebrow">Medidas</div><h3 style="font-size:clamp(19px,2.4vw,24px);margin-top:8px">Pensadas para cocinar cómodo</h3>
+      <p class="muted" style="margin-top:8px;max-width:54ch">Partimos de las medidas con las que se fabrican las cocinas integrales, para que tu estufa, tarja y refrigerador entren sin adaptaciones, y las ajustamos a tu espacio.</p>
+      <ul class="lista"><li>Cubierta a 90 cm del piso<small>La altura cómoda para picar y lavar de pie.</small></li><li>Muebles de 60 cm de fondo<small>Caben parrillas, tarjas y hornos estándar.</small></li>
+        <li>Alacenas a 1.50 m<small>Dejan 60 cm libres sobre la cubierta.</small></li><li>Pasillo de 1 m o más<small>Para abrir puertas y cajones sin estorbar.</small></li></ul></div>
+    <div class="lamina reveal" style="--d:100ms" id="perfil"></div>
+  </div>
+</div></section>
+
+<section class="section band-soft" id="closets"><div class="wrap">
+  <div class="section-head reveal"><div><div class="eyebrow">Clósets y vestidores</div><h2>Cada centímetro bien aprovechado</h2><p>Clósets de pared completa y vestidores hechos a la medida de tu recámara, con el acomodo que tú necesitas.</p></div><a class="more" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20un%20cl%C3%B3set%20a%20la%20medida.%20" data-producto="Clóset a la medida" target="_blank" rel="noopener">Cotizar mi clóset →</a></div>
+  <div class="two">
+    <div class="dentro reveal" id="dentro">
+      <img src="/img/closet-arena.jpg" alt="Clóset de pared completa a la medida, cerrado" width="960" height="1280" data-v="a" class="on" loading="lazy">
+      <img src="/img/closet-arena-abierto.jpg" alt="El mismo clóset abierto: tubos para colgar, entrepaños, cajones y charola extraíble" width="960" height="1280" data-v="b" loading="lazy">
+      <div class="sw2" role="group" aria-label="Ver el clóset"><button type="button" class="on" data-v="a" aria-pressed="true">Por fuera</button><button type="button" data-v="b" aria-pressed="false">Por dentro</button></div>
+    </div>
+    <div class="reveal" style="--d:100ms">
+      <h3 style="font-size:clamp(19px,2.4vw,24px)">Por fuera y por dentro</h3>
+      <p class="muted" style="margin-top:8px;max-width:52ch">El mismo clóset, cerrado y abierto. Tú decides cómo va acomodado por dentro; esto es lo que más nos piden:</p>
+      <ul class="lista dos"><li>Cajones y entrepaños<small>Para ropa doblada y accesorios.</small></li><li>Charolas extraíbles<small>Para zapatos o pantalones, siempre a la mano.</small></li><li>Tubos para colgar<small>A una o dos alturas, según tu ropa.</small></li><li>Maleteros hasta el techo<small>Aprovechas la altura completa de la pared.</small></li><li>Iluminación LED<small>Integrada en entrepaños y laterales.</small></li><li>Nicho para TV o tocador<small>El clóset se adapta a tu recámara.</small></li></ul>
+      <div style="margin-top:24px"><a class="btn gold" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20un%20cl%C3%B3set%20a%20la%20medida.%20" data-producto="Clóset a la medida" target="_blank" rel="noopener">Cotizar mi clóset sin costo</a></div>
+    </div>
+  </div>
+
+  <div class="sub reveal"><h3>Trabajos entregados</h3><p>Clósets y vestidores fabricados por Cardian Muebles.</p></div>
+  <div class="mas reveal">
+    <figure data-zoom><img src="/img/closet-led.jpg" alt="Clóset a la medida abierto con entrepaños, cajones y luz LED" width="960" height="1280" loading="lazy"><figcaption>Clóset con luz LED integrada</figcaption></figure>
+    <figure data-zoom><img src="/img/closet-roble-2.jpg" alt="Vestidor a la medida con cajones y charolas extraíbles" width="960" height="1280" loading="lazy"><figcaption>Vestidor con cajones y charolas extraíbles</figcaption></figure>
+    <figure data-zoom><img src="/img/closet-tv.jpg" alt="Clóset de pared completa con nicho para televisión y cajonera" width="1024" height="768" loading="lazy"><figcaption>Clóset con nicho para TV</figcaption></figure>
+    <figure data-zoom><img src="/img/closet-grafito.jpg" alt="Vestidor a la medida en gris con iluminación LED" width="769" height="1024" loading="lazy"><figcaption>Vestidor en gris con luz LED</figcaption></figure>
+    <figure data-zoom><img src="/img/vestidor-roble.jpg" alt="Vestidor a la medida con muebles en los dos lados" width="975" height="1280" loading="lazy"><figcaption>Vestidor de dos lados</figcaption></figure>
+    <figure data-zoom><img src="/img/closet-roble.jpg" alt="Vestidor a la medida con maleteros hasta el techo" width="960" height="1280" loading="lazy"><figcaption>Vestidor con maleteros hasta el techo</figcaption></figure>
+  </div>
+
+  <div class="sub reveal"><h3>¿Tienes una idea o una foto?</h3><p>Mándanosla y la fabricamos a tu medida. Estas son algunas ideas para inspirarte.</p></div>
+  <div class="ideas reveal">
+    <figure data-zoom><img src="/img/idea-closet-olivo.jpg" alt="Idea de diseño: dos tonos con espejo y repisas iluminadas" width="1143" height="1280" loading="lazy"><figcaption>Dos tonos con espejo y repisas iluminadas</figcaption></figure>
+    <figure data-zoom><img src="/img/idea-vestidor-gris.jpg" alt="Idea de diseño: vestidor con isla central" width="1199" height="1280" loading="lazy"><figcaption>Vestidor con isla central</figcaption></figure>
+    <figure data-zoom><img src="/img/idea-recibidor.jpg" alt="Idea de diseño: recibidor con banca y espejo" width="937" height="1150" loading="lazy"><figcaption>Recibidor con banca y espejo</figcaption></figure>
+    <figure data-zoom><img src="/img/idea-closet-blanco.jpg" alt="Idea de diseño: blanco con nicho en madera" width="998" height="986" loading="lazy"><figcaption>Blanco con nicho en madera</figcaption></figure>
+  </div>
+  <p class="note" style="margin-top:12px">Imágenes de referencia para inspirarte. Cada mueble se fabrica con tus medidas y acabados.</p>
+</div></section>
+
+<section class="section band" id="edificios"><div class="wrap two" style="gap:44px">
+  <div class="reveal"><div class="eyebrow">Edificios y construcciones</div><h2 style="font-size:clamp(22px,3vw,30px);margin:8px 0 12px">¿Son varias cocinas o clósets? También equipamos tu proyecto completo</h2>
+    <p style="color:var(--ink-muted);max-width:54ch">Fabricamos e instalamos las cocinas y los clósets de edificios de departamentos, desarrollos de casas y construcciones de varias unidades.</p>
+    <ul class="lista"><li>El mismo acabado en todas las unidades<small>Mismas medidas, color y herrajes en cada departamento o casa.</small></li><li>Un diseño por cada tipo de departamento<small>Lo ajustamos a los planos de tu obra antes de fabricar.</small></li><li>Entregas por etapas<small>Conforme avanza tu construcción.</small></li></ul>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:26px"><a class="btn gold" href="/proyectos">Cotizar un proyecto</a><a class="btn light" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20cocinas%20o%20cl%C3%B3sets%20para%20un%20proyecto%20de%20varias%20unidades.%20" data-producto="Proyecto a la medida" target="_blank" rel="noopener">Hablar con un asesor</a></div></div>
+  <div class="edif reveal" style="--d:100ms"><div id="edif"></div><p>El mismo diseño, repetido en cada departamento.</p></div>
+</div></section>
+
+<section class="section"><div class="wrap">
+  <div class="section-head reveal"><div><div class="eyebrow">Cómo funciona</div><h2>De tu medida a tu mueble, en cuatro pasos</h2></div></div>
+  <div class="steps four"><div class="step reveal" style="--d:0ms"><h3>Mándanos tus medidas</h3><p>Largo de las paredes, altura y una foto del espacio, por WhatsApp.</p></div><div class="step reveal" style="--d:80ms"><h3>Recibe tu cotización sin costo</h3><p>Te proponemos el diseño con tus medidas y su precio.</p></div><div class="step reveal" style="--d:160ms"><h3>Lo fabricamos</h3><p>En nuestra fábrica, con el color y los acabados que elegiste.</p></div><div class="step reveal" style="--d:240ms"><h3>Lo instalamos</h3><p>En Ciudad de México y Estado de México.</p></div></div>
+</div></section>
+
+<section class="section band-soft"><div class="wrap two" style="align-items:start">
+  <div class="reveal"><div class="eyebrow">Preguntas frecuentes</div><h2 style="font-size:clamp(22px,3vw,30px);margin-top:8px">Dudas de muebles a la medida</h2>
+    <p class="muted" style="margin-top:10px">Si tu espacio tiene algo especial, escríbenos y lo revisamos contigo.</p>
+    <div style="margin-top:18px"><a class="btn wa" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20un%20mueble%20a%20la%20medida.%20" data-producto="A la medida" target="_blank" rel="noopener">Escribir por WhatsApp</a></div></div>
+  <div class="faq reveal" style="--d:120ms"><details open><summary>¿Cuánto cuesta una cocina o un clóset a la medida?</summary><div class="a">Depende de las medidas, la distribución y los acabados que elijas. La cotización no tiene costo: mándanos tus medidas por WhatsApp y te damos el precio.</div></details><details><summary>¿En dónde dan el servicio?</summary><div class="a">Fabricamos e instalamos cocinas y clósets a la medida en Ciudad de México y Estado de México.</div></details><details><summary>¿Qué necesito para cotizar?</summary><div class="a">El largo de las paredes donde va el mueble, la altura del piso al techo y una foto del espacio. Si ya tienes un diseño o una foto de referencia, mándanosla también.</div></details><details><summary>¿Pueden fabricar a partir de mi diseño o de una foto?</summary><div class="a">Sí. Trabajamos con tu plano, render o fotografía de referencia y lo ajustamos a las medidas de tu espacio.</div></details><details><summary>¿Cómo se paga?</summary><div class="a">Con tarjeta a través de Mercado Pago, donde pagas a meses según tu tarjeta, o por transferencia SPEI.</div></details><details><summary>¿Qué garantía tienen?</summary><div class="a">6 meses de garantía, directa con nuestra fábrica.</div></details><details><summary>¿Hacen cocinas y clósets para edificios o varias casas?</summary><div class="a">Sí. Equipamos edificios de departamentos, desarrollos y construcciones de varias unidades, con entregas por etapas. <a href="/proyectos">Conoce cómo trabajamos los proyectos</a>.</div></details></div>
+</div></section>
+
+<section class="section band fin"><div class="wrap reveal">
+  <h2 style="font-size:clamp(22px,3vw,30px)">¿Tienes las medidas de tu espacio?</h2>
+  <p>Mándalas por WhatsApp y te cotizamos tu cocina o tu clóset sin costo.</p>
+  <a class="btn gold" href="https://wa.me/523347662784?text=Hola%20Cardian%20Muebles%2C%20quiero%20cotizar%20un%20mueble%20a%20la%20medida.%20" data-producto="A la medida" target="_blank" rel="noopener">Cotizar por WhatsApp</a>
+  <small>WhatsApp 33 4766 2784 · Ciudad de México y Estado de México</small>
+</div></section>
+
+<div id="site-footer"></div>
+<script src="/assets/data.js"></script>
+<script src="/catalogo-extra.js"></script>
+<script src="/assets/site.js"></script>
+<script src="/assets/medida.js"></script>
+</body>
+</html>

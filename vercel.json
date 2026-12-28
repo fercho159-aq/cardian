@@ -11,6 +11,14 @@
       "destination": "/catalogo?c=comedores"
     },
     {
+      "source": "/cocinas",
+      "destination": "/a-la-medida"
+    },
+    {
+      "source": "/closets",
+      "destination": "/a-la-medida"
+    },
+    {
       "source": "/producto/:id",
       "destination": "/producto?id=:id"
     },
@@ -141,6 +149,11 @@
       "source": "/inicio",
       "destination": "/",
       "permanent": true
+    },
+    {
+      "source": "/cocinas-propuesta-k7m2",
+      "destination": "/a-la-medida",
+      "permanent": false
     }
   ]
 }
