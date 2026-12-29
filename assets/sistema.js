@@ -2593,10 +2593,9 @@
     } else {
       const d = MED.datos || {};
       cuerpo = `<div class="box" style="max-width:780px"><h2>Datos del negocio para los contratos</h2>
-        <p class="note" style="margin:-4px 0 12px">Salen en todos los contratos. Lo que dejes en blanco aparece como un renglón para llenarlo a mano. El texto del contrato es una plantilla general: conviene que lo revise quien les lleva lo legal antes de usarlo.</p>
+        <p class="note" style="margin:-4px 0 12px">Salen en todos los contratos. Lo que dejes en blanco simplemente no aparece. El texto del contrato es una plantilla general: conviene que lo revise quien les lleva lo legal antes de usarlo.</p>
         <div class="fields">
-          <div class="field"><label>Nombre o razón social</label><input class="input" id="mdtRazon" maxlength="120" value="${esc(d.razon || '')}"></div>
-          <div class="field"><label>RFC</label><input class="input" id="mdtRfc" maxlength="13" value="${esc(d.rfc || '')}"></div>
+          <div class="field full"><label>Nombre del negocio como va en el contrato</label><input class="input" id="mdtRazon" maxlength="120" value="${esc(d.razon || '')}" placeholder="En blanco sale «Cardian Muebles»"></div>
           <div class="field full"><label>Domicilio del negocio</label><input class="input" id="mdtDom" maxlength="240" value="${esc(d.domicilio || '')}"></div>
           <div class="field"><label>Quién firma por el negocio</label><input class="input" id="mdtRep" maxlength="80" value="${esc(d.representante || '')}"></div>
           <div class="field"><label>Lugar de firma y de aclaraciones</label><input class="input" id="mdtLugar" maxlength="80" value="${esc(d.lugar || '')}" placeholder="Ciudad y estado"></div>
@@ -2621,7 +2620,7 @@
       $('#mhCierra').onclick = () => { MED.hecho = null; vistaMedida(); };
     }
     if ($('#mdtGuardar')) $('#mdtGuardar').onclick = async () => {
-      try { MED.datos = (await api('/api/medida', { accion: 'datos', razon: $('#mdtRazon').value, rfc: $('#mdtRfc').value, domicilio: $('#mdtDom').value, representante: $('#mdtRep').value, lugar: $('#mdtLugar').value, plazo: $('#mdtPlazo').value, cancelacion: $('#mdtCanc').value })).datos; toast('Datos del contrato guardados'); }
+      try { MED.datos = (await api('/api/medida', { accion: 'datos', razon: $('#mdtRazon').value, domicilio: $('#mdtDom').value, representante: $('#mdtRep').value, lugar: $('#mdtLugar').value, plazo: $('#mdtPlazo').value, cancelacion: $('#mdtCanc').value })).datos; toast('Datos del contrato guardados'); }
       catch (e) { toast(e.message); }
     };
   }

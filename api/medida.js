@@ -32,7 +32,7 @@ const MAPA_MAL = 'La ubicación debe ser una liga de Google Maps o Waze. En el m
 class Mal extends Error { constructor(status, mensaje) { super(mensaje); this.status = status; } }
 
 // Datos del negocio que van en el contrato. Los llena el administrador una vez; lo que falte sale como renglón en blanco.
-const DATOS = { razon: 120, rfc: 13, domicilio: 240, representante: 80, lugar: 80, plazo: 80, cancelacion: 900 };
+const DATOS = { razon: 120, domicilio: 240, representante: 80, lugar: 80, plazo: 80, cancelacion: 900 };
 const datosDe = b => Object.fromEntries(Object.entries(DATOS).map(([k, n]) => [k, txt(b && b[k], n)]));
 
 // Lo que se puede capturar de un proyecto. Solo entra lo que viene en la petición.

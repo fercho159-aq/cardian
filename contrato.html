@@ -105,7 +105,7 @@
         <p class="sub">${esc(d.tipoN)} a la medida</p>
         <p>Contrato que celebran, por una parte, <b>${esc(proveedor)}</b>${n.representante ? ', representado en este acto por <b>' + esc(n.representante) + '</b>' : ''}, a quien en adelante se le llamará <b>«EL PROVEEDOR»</b>, y por la otra, <b>${esc(x.cliente)}</b>, a quien en adelante se le llamará <b>«EL CLIENTE»</b>, de acuerdo con los datos y las cláusulas siguientes.</p>
         <div class="partes">
-          <div class="parte"><h2>El proveedor</h2><b>${esc(proveedor)}</b><span>RFC: ${o(n.rfc, '________________')}</span><span>Domicilio: ${o(n.domicilio)}</span><span>WhatsApp: 33 4766 2784</span></div>
+          <div class="parte"><h2>El proveedor</h2><b>${esc(proveedor)}</b>${n.domicilio ? `<span>Domicilio: ${esc(n.domicilio)}</span>` : ''}<span>WhatsApp: 33 4766 2784</span></div>
           <div class="parte"><h2>El cliente</h2><b>${esc(x.cliente)}</b>${x.tel ? `<span>Teléfono: ${esc(x.tel)}</span>` : ''}<span>Domicilio de la instalación: ${o(x.domicilio)}</span></div>
         </div>
         <div class="cl">
