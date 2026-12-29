@@ -2452,7 +2452,7 @@
   // ───────── A la medida: proyectos de cocinas y clósets ─────────
   // El camino: cotización estimada → visita para tomar medidas → precio final → pago inicial (50 %) → fabricación → instalación.
   // Las cuentas vienen hechas del servidor (p.c) y aquí solo se muestran. Se lee al abrir la pantalla, no en el refresco del sistema.
-  const MED = { lista: null, datos: {}, modelos: [], mp: false, leido: 0, leyendo: false, de: null, pest: 'proyectos', filtro: '', q: '', metodo: '', hecho: null };
+  const MED = { lista: null, borrados: [], datos: {}, modelos: [], mp: false, leido: 0, leyendo: false, de: null, pest: 'proyectos', filtro: '', q: '', metodo: '', hecho: null };
   const MED_ET = [['estimado', 'Cotización estimada'], ['visita', 'Visita agendada'], ['medidas', 'Diseño y precio final'], ['fabricacion', 'En fabricación'], ['instalacion', 'Instalación'], ['terminado', 'Proyecto terminado']];
   const MED_ET_N = Object.fromEntries(MED_ET);
   const MED_ET_B = { estimado: 'cotizado', visita: 'recibido', medidas: 'listo', fabricacion: 'fabricando', instalacion: 'en-camino', terminado: 'entregado' };
@@ -2515,7 +2515,7 @@
   async function medCargar(forzar) {
     if (MED.leyendo || (!forzar && Date.now() - MED.leido < 60000)) return;
     MED.leyendo = true;
-    try { const d = await api('/api/medida'); MED.lista = d.proyectos || []; MED.datos = d.datos || {}; MED.modelos = d.modelos || []; MED.mp = !!d.mp; }
+    try { const d = await api('/api/medida'); MED.lista = d.proyectos || []; MED.borrados = d.borrados || []; MED.datos = d.datos || {}; MED.modelos = d.modelos || []; MED.mp = !!d.mp; }
     catch (e) { if (!MED.lista) MED.lista = []; toast(e.message); }
     MED.leido = Date.now(); MED.leyendo = false;
     // Si la lista llega con una ventana abierta no se repinta debajo, salvo que la pantalla siga en «Cargando…».
@@ -2560,7 +2560,7 @@
         <div class="cot-url"><input class="input" id="mhUrl" readonly value="${esc(medLiga(h))}"><button type="button" class="btn gold sm" id="mhCop">Copiar liga</button></div>
         <div class="cot-acc">${h.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(h.cliente.tel, medMensaje(h))}">Enviar por WhatsApp</a>` : ''}<button type="button" class="btn sm" id="mhMsg">Copiar mensaje con la liga</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(medLiga(h))}">Ver como la ve el cliente</a><button type="button" class="btn sm" id="mhAbre">Abrir el proyecto</button><button type="button" class="btn sm" id="mhCierra">Cerrar</button></div>
         <pre class="cot-msg">${esc(medMensaje(h))}</pre></div>` : '';
-    const pests = [['proyectos', 'Proyectos (' + l.length + ')'], ['pagos', 'Pagos recibidos (' + pagos.length + ')'], ...(admin() ? [['datos', 'Datos del contrato']] : [])];
+    const pests = [['proyectos', 'Proyectos (' + l.length + ')'], ['pagos', 'Pagos recibidos (' + pagos.length + ')'], ['papelera', 'Papelera' + ((MED.borrados || []).length ? ' (' + MED.borrados.length + ')' : '')], ...(admin() ? [['datos', 'Datos del contrato']] : [])];
     if (!pests.some(x => x[0] === MED.pest)) MED.pest = 'proyectos';
     const tabs = `<div class="tabs">${pests.map(([k, t]) => `<button type="button" data-mpest="${k}" class="${MED.pest === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     let cuerpo = '';
@@ -2590,6 +2590,17 @@
             <td>${g.metodo === 'mercado-pago' ? 'Mercado Pago' : esc(g.recibio || '—')}<small>${g.metodo === 'mercado-pago' ? 'pago en línea' : 'lo registró ' + esc(g.quien || '')}${g.nota ? ' · ' + esc(g.nota) : ''}</small></td><td class="num">${fmt(g.monto)}</td>
             <td><div style="display:flex;gap:6px;justify-content:flex-end"><a class="btn sm" target="_blank" rel="noopener" href="${esc(medRecibo(p, g))}">Recibo</a><button class="btn sm" data-mabre="${p.folio}">Abrir</button></div></td></tr>`).join('')}
           </tbody></table>` : '<div class="empty">Todavía no hay pagos registrados.</div>'}</div>`;
+    } else if (MED.pest === 'papelera') {
+      const b = MED.borrados || [];
+      cuerpo = `<p class="note" style="margin:0 0 12px;max-width:880px">Aquí quedan guardados los proyectos que se borran, completos: con sus pagos, su contrato y su historial. Mientras están aquí no salen en la lista ni en las cuentas, y la liga del cliente y el código de la visita no abren. «Restaurar» los regresa tal como estaban.</p>
+        <div class="table-wrap">${b.length ? `<table class="table"><thead><tr><th>Folio</th><th>Cliente</th><th>Proyecto</th><th class="num">Precio</th><th class="num">Cobrado</th><th>Lo borró</th><th></th></tr></thead><tbody>
+          ${b.map(p => `<tr><td style="white-space:nowrap"><b>${p.folio}</b><small>${dia(p.creado)}${admin() ? ' · ' + esc(p.vendedorNombre || nombreU(p.vendedorId)) : ''}</small></td>
+            <td>${esc(p.cliente.nombre)}<small>${esc(p.cliente.tel || 'Sin WhatsApp')}</small></td>
+            <td>${esc(MED_TIPO[p.tipo] || '')}<small>${esc([p.modelo, p.medida].filter(Boolean).join(' · '))}</small></td>
+            <td class="num">${fmt(p.c.total)}<small>${p.c.definitivo ? 'precio final' : 'estimado'}</small></td><td class="num">${fmt(p.c.cobrado)}</td>
+            <td>${esc((p.borrado || {}).quien || '')}<small>${p.borrado ? fecha(p.borrado.cuando) : ''}</small></td>
+            <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn gold sm" data-mrest="${p.folio}">Restaurar</button>${admin() ? `<button class="btn sm danger" data-mfin="${p.folio}">Borrar para siempre</button>` : ''}</div></td></tr>`).join('')}
+          </tbody></table>` : '<div class="empty">La papelera está vacía. Cuando borres un proyecto (por ejemplo, uno de prueba) se guarda aquí y lo puedes restaurar.</div>'}</div>`;
     } else {
       const d = MED.datos || {};
       cuerpo = `<div class="box" style="max-width:780px"><h2>Datos del negocio para los contratos</h2>
@@ -2610,6 +2621,23 @@
     $$('[data-mfil]').forEach(b => b.onclick = () => { MED.filtro = b.dataset.mfil; vistaMedida(); });
     $$('[data-mmet]').forEach(b => b.onclick = () => { MED.metodo = b.dataset.mmet; vistaMedida(); });
     $$('[data-mabre]').forEach(b => b.onclick = () => medDetalle(b.dataset.mabre));
+    // Papelera: restaurar regresa el proyecto tal como estaba; borrar para siempre es solo del administrador.
+    $$('[data-mrest]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await api('/api/medida', { accion: 'restaurar', folio: b.dataset.mrest });
+        MED.borrados = (MED.borrados || []).filter(x => x.folio !== r.proyecto.folio); medPon(r.proyecto);
+        if (!MED.borrados.length) MED.pest = 'proyectos';
+        vistaMedida(); toast('Proyecto ' + r.proyecto.folio + ' restaurado: ya está otra vez en la lista');
+      } catch (e) { b.disabled = false; toast(e.message); }
+    });
+    $$('[data-mfin]').forEach(b => b.onclick = async () => {
+      const p = (MED.borrados || []).find(x => x.folio === b.dataset.mfin); if (!p) return;
+      if (!confirm('¿Borrar PARA SIEMPRE el proyecto ' + p.folio + ' de ' + p.cliente.nombre + '? Ya no se podrá restaurar. Úsalo solo con proyectos de prueba.')) return;
+      b.disabled = true;
+      try { await api('/api/medida', { accion: 'eliminar', folio: p.folio }); MED.borrados = MED.borrados.filter(x => x.folio !== p.folio); vistaMedida(); toast('Proyecto ' + p.folio + ' borrado para siempre'); }
+      catch (e) { b.disabled = false; toast(e.message); }
+    });
     $$('[data-mliga]').forEach(b => b.onclick = () => { const p = medDe(b.dataset.mliga); if (p) copiar(medLiga(p), 'Liga copiada: pégala en el chat del cliente'); });
     const mq = $('#mq'); if (mq) mq.oninput = () => { MED.q = mq.value; vistaMedida(); const i = $('#mq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
     if (h) {
@@ -2728,7 +2756,6 @@
     const hacer = async (cuerpo, aviso, propios) => {
       try {
         const r = await api('/api/medida', { folio, ...cuerpo });
-        if (r.eliminado) { MED.lista = MED.lista.filter(x => x.folio !== folio); if (MED.hecho === folio) MED.hecho = null; m.cerrar(); vistaMedida(); toast('Proyecto eliminado'); return null; }
         medPon(r.proyecto); repintar(propios);
         if (aviso) toast(aviso);
         return r.proyecto;
@@ -2848,8 +2875,8 @@
               <div class="field"><label>Tiempo de entrega</label><input class="input" id="mdKP" maxlength="80" value="${esc(k.plazo || kAuto.plazo)}" placeholder="Ej. 30 días hábiles"></div>
               <div class="cot-acc"><button type="button" class="btn sm" id="mdKVer">Ver el contrato</button><button type="button" class="btn sm" id="mdKTexto">Editar el texto</button>${k.listo ? '<button type="button" class="btn gold sm" id="mdKListo">Guardar cambios</button>' : '<button type="button" class="btn sm" id="mdKBorr">Guardar borrador</button><button type="button" class="btn gold sm" id="mdKListo">Dejarlo listo para el cliente</button>'}</div>
               <p class="note" style="margin:8px 0 0">«Ver el contrato» lo abre ya con el nombre del cliente, el precio y los pagos de este proyecto, para revisarlo antes de compartirlo; con «Editar el texto» cambias las cláusulas. El cliente no lo ve hasta que lo dejes listo${c.definitivo ? '' : ' (para eso primero se guarda el precio final en «Cuentas»)'}; ya listo, lo lee y lo acepta desde su liga, o se imprime para firmarlo a mano. Si después cambia algo del precio o del texto, se le vuelve a pedir que lo acepte.${admin() ? ' Los datos del negocio salen de la pestaña «Datos del contrato».' : ''}${k.listo ? ' <button type="button" class="link" id="mdKOculta" style="font-size:12.5px">Quitarlo de la liga del cliente</button>' : ''}${k.aceptado ? ' <button type="button" class="link" id="mdKNoAc" style="font-size:12.5px">Quitar la aceptación</button>' : ''}</p></div>
-            <div class="cot-acc"><button type="button" class="btn sm ${cancelado ? '' : 'danger'}" id="mdCancela">${cancelado ? 'Reactivar el proyecto' : 'Cancelar el proyecto'}</button>${admin() && !(p.pagos || []).length ? '<button type="button" class="btn sm danger" id="mdBorra">Eliminar</button>' : ''}</div>
-            <p class="note" style="margin:10px 0 0">Todo lo que marques, cambies o desmarques en este proyecto queda en su historial y en la bitácora con tu nombre: puedes hacer pruebas y regresar las cosas a como estaban.</p>
+            <div class="cot-acc"><button type="button" class="btn sm ${cancelado ? '' : 'danger'}" id="mdCancela">${cancelado ? 'Reactivar el proyecto' : 'Cancelar el proyecto'}</button>${admin() || !(p.pagos || []).some(g => g.metodo === 'mercado-pago') ? '<button type="button" class="btn sm danger" id="mdBorra">Borrar el proyecto</button>' : ''}</div>
+            <p class="note" style="margin:10px 0 0">Todo lo que marques, cambies o desmarques en este proyecto queda en su historial y en la bitácora con tu nombre: puedes hacer pruebas y regresar las cosas a como estaban. «Borrar el proyecto» lo manda a la Papelera: ahí queda guardado completo y se puede restaurar.</p>
           </div>
         </div>`;
       $('#mdEdit').onclick = () => medForm(p);
@@ -2932,7 +2959,16 @@
       if ($('#mdKOculta')) $('#mdKOculta').onclick = () => { if (confirm('¿Quitar el contrato de la liga del cliente? Lo puedes dejar listo otra vez cuando quieras.')) hacer(kDatos(false), 'El cliente ya no ve el contrato', kCampos); };
       if ($('#mdKNoAc')) $('#mdKNoAc').onclick = () => { if (confirm('¿Quitar la aceptación del contrato? El cliente tendrá que aceptarlo de nuevo en su liga. Queda anotado en la bitácora.')) hacer({ accion: 'quitarAceptacion' }, 'Aceptación quitada'); };
       $('#mdCancela').onclick = () => { if (cancelado ? confirm('¿Reactivar este proyecto?') : confirm('¿Cancelar este proyecto? El cliente verá en su liga que fue cancelado. Los pagos y recibos se conservan.')) hacer({ accion: 'estado', estado: cancelado ? 'activo' : 'cancelado' }, cancelado ? 'Proyecto reactivado' : 'Proyecto cancelado'); };
-      if ($('#mdBorra')) $('#mdBorra').onclick = () => { if (confirm('¿Eliminar este proyecto? Su liga dejará de abrir. No se puede deshacer.')) hacer({ accion: 'eliminar' }); };
+      if ($('#mdBorra')) $('#mdBorra').onclick = async () => {
+        if (!confirm('¿Borrar el proyecto ' + folio + ' de ' + p.cliente.nombre + '? Sale de la lista y de las cuentas, y la liga del cliente y el código de la visita dejan de abrir. Queda guardado completo en la «Papelera» y se puede restaurar cuando quieras.')) return;
+        $('#mdBorra').disabled = true;
+        try {
+          const r = await api('/api/medida', { accion: 'borrar', folio });
+          MED.lista = MED.lista.filter(x => x.folio !== folio); MED.borrados = [r.borrado, ...(MED.borrados || []).filter(x => x.folio !== folio)];
+          if (MED.hecho === folio) MED.hecho = null;
+          m.cerrar(); vistaMedida(); toast('Proyecto borrado. Quedó guardado en la Papelera');
+        } catch (e) { if ($('#mdBorra')) $('#mdBorra').disabled = false; toast(e.message); }
+      };
     };
     pintar();
   }

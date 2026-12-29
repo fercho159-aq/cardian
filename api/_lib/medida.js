@@ -8,6 +8,7 @@ const M = require('./modelo');
 const { ahora } = require('./http');
 
 const CLAVE = 'medida';
+const CLAVE_PAPELERA = 'medidaPapelera'; // proyectos borrados: se guardan completos y se pueden restaurar
 const CLAVE_DATOS = 'medidaDatos'; // datos del negocio que van en el contrato (los llena el administrador)
 const ETAPAS = ['estimado', 'visita', 'medidas', 'fabricacion', 'instalacion', 'terminado'];
 const ETAPA_N = { estimado: 'Cotización estimada', visita: 'Visita agendada', medidas: 'Diseño y precio final', fabricacion: 'En fabricación', instalacion: 'Instalación', terminado: 'Proyecto terminado' };
@@ -194,7 +195,7 @@ async function aplicarPagoMP(mp) {
   if (!mp || mp.status !== 'approved') return null;
   const folio = mp.external_reference || (mp.metadata && mp.metadata.folio);
   let afectado = null, nuevo = null;
-  await store.actualizar(CLAVE, lista => {
+  const aplicar = lista => {
     const p = lista.find(x => x.folio === folio); if (!p) return;
     afectado = p;
     if ((p.pagos || []).some(x => x.mpId === String(mp.id))) return;
@@ -205,8 +206,12 @@ async function aplicarPagoMP(mp) {
     hist(p, 'Mercado Pago', 'Pago aprobado de ' + pesos(monto) + ' · ' + CONCEPTOS[concepto]);
     avanzarPorPago(p, 'Mercado Pago');
     p.actualizado = ahora();
-  });
-  if (nuevo && afectado) await require('./bitacora').anotar('Mercado Pago', 'A la medida', 'Pago aprobado de ' + pesos(nuevo.monto) + ' (' + CONCEPTOS[nuevo.concepto] + ') en el proyecto ' + afectado.folio + ' de ' + (afectado.cliente.nombre || 'cliente'), afectado.folio);
+  };
+  await store.actualizar(CLAVE, aplicar);
+  // Si borraron el proyecto con un pago en camino, el pago se registra en la copia de la papelera para no perderlo.
+  let enPapelera = false;
+  if (!afectado && /^AM-\d{1,9}$/.test(String(folio || ''))) { await store.actualizar(CLAVE_PAPELERA, aplicar, []); enPapelera = !!afectado; }
+  if (nuevo && afectado) await require('./bitacora').anotar('Mercado Pago', 'A la medida', 'Pago aprobado de ' + pesos(nuevo.monto) + ' (' + CONCEPTOS[nuevo.concepto] + ') en el proyecto ' + afectado.folio + ' de ' + (afectado.cliente.nombre || 'cliente') + (enPapelera ? ' (el proyecto está en la papelera: hay que restaurarlo)' : ''), afectado.folio);
   return afectado;
 }
 
@@ -269,4 +274,4 @@ function vistaVisita(p, vend, ajustes) {
   };
 }
 
-module.exports = { contratoAuto, FORMAS, formaDe, clausulasBase, clausulasOk, clausulasDe, mapaOk, lugarDe, tomaDe, vistaVisita, FOTOS_VISITA, llaveVisita, codigoVisita, codigoLimpio, puntoDelMapa, CLAVE, CLAVE_DATOS, ETAPAS, ETAPA_N, TIPOS, CONCEPTOS, METODOS, MODELOS, pesos, txt, entero, fotoOk, fechaOk, hist, cuentas, ponerEtapa, avanzarPorPago, huellaContrato, revisarContrato, registrarPago, aplicarPagoMP, letras, vistaCliente, llave: f => M.llaveTicket(f) };
+module.exports = { CLAVE_PAPELERA, contratoAuto, FORMAS, formaDe, clausulasBase, clausulasOk, clausulasDe, mapaOk, lugarDe, tomaDe, vistaVisita, FOTOS_VISITA, llaveVisita, codigoVisita, codigoLimpio, puntoDelMapa, CLAVE, CLAVE_DATOS, ETAPAS, ETAPA_N, TIPOS, CONCEPTOS, METODOS, MODELOS, pesos, txt, entero, fotoOk, fechaOk, hist, cuentas, ponerEtapa, avanzarPorPago, huellaContrato, revisarContrato, registrarPago, aplicarPagoMP, letras, vistaCliente, llave: f => M.llaveTicket(f) };

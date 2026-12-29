@@ -1,7 +1,7 @@
 // Proyectos a la medida (cocinas y clósets): cotización estimada, visita, precio final, pagos, recibos y contrato.
 // Con sesión (vendedor o administrador):
 //   GET  /api/medida                      los proyectos (el vendedor ve los suyos), los modelos y los datos del contrato
-//   POST /api/medida { accion, folio, … } crear | editar | etapa | pago | notaPago | quitarPago | contrato | clausulas | quitarAceptacion | llego | limpiarVisita | codigoVisita | estado | eliminar | datos
+//   POST /api/medida { accion, folio, … } crear | editar | etapa | pago | notaPago | quitarPago | contrato | clausulas | quitarAceptacion | llego | limpiarVisita | codigoVisita | estado | borrar | restaurar | eliminar | datos
 //   GET  /api/medida?f=…&k=…&doc=contrato&previa=1   el contrato antes de compartirlo (con sesión; aun sin precio final)
 // Con la liga del cliente (folio + llave, sin sesión):
 //   GET  /api/medida?f=AM-1001&k=…[&doc=recibo&p=<id del pago>][&doc=contrato][&payment_id=]
@@ -243,14 +243,61 @@ async function publicoPost(req, res, b) {
 }
 
 // ───── Con sesión ─────
-const leer = store.juntas(['usuarios', L.CLAVE, L.CLAVE_DATOS, 'ajustes'], async (req, res) => {
+const leer = store.juntas(['usuarios', L.CLAVE, L.CLAVE_PAPELERA, L.CLAVE_DATOS, 'ajustes'], async (req, res) => {
   const q = query(req);
   if (q.f || q.k || q.cod) return publicoGet(req, res, q);
   const u = await A.exigir(req, res); if (!u) return;
   if (!puedeEntrar(u)) return error(res, 403, 'No tienes permiso para ver los proyectos a la medida');
   const lista = (await store.get(L.CLAVE, [])).filter(p => mio(u, p));
-  return ok(res, { proyectos: lista.map(paraSistema), datos: datosDe(await store.get(L.CLAVE_DATOS, {})), modelos: L.MODELOS, mp: MP.configurado() });
+  const borrados = (await store.get(L.CLAVE_PAPELERA, [])).filter(p => mio(u, p));
+  return ok(res, { proyectos: lista.map(paraSistema), borrados: borrados.map(paraSistema), datos: datosDe(await store.get(L.CLAVE_DATOS, {})), modelos: L.MODELOS, mp: MP.configurado() });
 });
+
+// Papelera: borrar un proyecto no lo pierde. Sale de la lista (su liga y su código dejan de abrir) y queda guardado
+// completo, con sus pagos y su historial; se puede restaurar. Solo el administrador lo borra para siempre.
+async function papelera(u, res, ac, folio) {
+  const quita = l => { const i = l.findIndex(x => x.folio === folio); if (i >= 0) l.splice(i, 1); };
+  const num = x => +String(x.folio).slice(3) || 0;
+  const conMP = p => (p.pagos || []).some(g => g.metodo === 'mercado-pago');
+  if (ac === 'borrar') {
+    const p = (await store.get(L.CLAVE, [])).find(x => x.folio === folio);
+    if (!p) return error(res, 404, 'No existe ese proyecto');
+    if (!mio(u, p)) return error(res, 403, 'Ese proyecto es de otro vendedor');
+    if (!esAdmin(u) && conMP(p)) return error(res, 403, 'Este proyecto tiene pagos de Mercado Pago: solo el administrador lo puede borrar');
+    const copia = JSON.parse(JSON.stringify(p)); copia.borrado = { cuando: ahora(), quien: u.nombre };
+    L.hist(copia, u.nombre, 'Borró el proyecto: quedó guardado en la papelera');
+    // Primero se guarda la copia y después se quita de la lista: si algo falla a la mitad, el proyecto no se pierde.
+    await store.actualizar(L.CLAVE_PAPELERA, l => { quita(l); l.unshift(copia); }, []);
+    await store.actualizar(L.CLAVE, quita, []);
+    await B.anotar(u, TIPO_BIT, 'Borró el proyecto ' + folio + ' de ' + p.cliente.nombre + ' (quedó guardado en la papelera)', folio);
+    return ok(res, { borrado: paraSistema(copia) });
+  }
+  if (ac === 'restaurar') {
+    const guardado = (await store.get(L.CLAVE_PAPELERA, [])).find(x => x.folio === folio);
+    if (!guardado) return error(res, 404, 'Ese proyecto no está en la papelera');
+    if (!mio(u, guardado)) return error(res, 403, 'Ese proyecto es de otro vendedor');
+    const p = JSON.parse(JSON.stringify(guardado)); delete p.borrado;
+    L.hist(p, u.nombre, 'Restauró el proyecto de la papelera'); p.actualizado = ahora();
+    await store.actualizar(L.CLAVE, l => { if (l.some(x => x.folio === folio)) return; const i = l.findIndex(x => num(x) < num(p)); if (i < 0) l.push(p); else l.splice(i, 0, p); }, []);
+    await store.actualizar(L.CLAVE_PAPELERA, quita, []);
+    await B.anotar(u, TIPO_BIT, 'Restauró de la papelera el proyecto ' + folio + ' de ' + p.cliente.nombre, folio);
+    return ok(res, { proyecto: paraSistema(p) });
+  }
+  // eliminar: para siempre, y solo lo que ya está en la papelera
+  if (!esAdmin(u)) return error(res, 403, 'Solo el administrador borra proyectos para siempre');
+  let p = null;
+  try {
+    await store.actualizar(L.CLAVE_PAPELERA, l => {
+      const x = l.find(y => y.folio === folio);
+      if (!x) throw new Mal(404, 'Ese proyecto no está en la papelera. Primero bórralo desde el proyecto.');
+      if (conMP(x)) throw new Mal(400, 'Este proyecto tiene pagos de Mercado Pago: se queda guardado en la papelera');
+      p = x; quita(l);
+    }, []);
+  } catch (e) { if (e instanceof Mal) return error(res, e.status, e.message); throw e; }
+  for (const f of L.tomaDe(p).fotos) await store.del('timg:' + f.slice(11, -4)).catch(() => {});
+  await B.anotar(u, TIPO_BIT, 'Borró para siempre el proyecto ' + folio + ' de ' + p.cliente.nombre + ' (estaba en la papelera)', folio);
+  return ok(res, { eliminado: folio });
+}
 
 async function privadoPost(req, res, b) {
   const u = await A.exigir(req, res); if (!u) return;
@@ -285,11 +332,13 @@ async function privadoPost(req, res, b) {
     return ok(res, { proyecto: paraSistema(p) });
   }
 
+  if (ac === 'borrar' || ac === 'restaurar' || ac === 'eliminar') return papelera(u, res, ac, String(b.folio || ''));
+
   // El punto del mapa se busca antes de abrir el candado (puede tardar un momento si la liga es corta).
   const mapaNuevo = ac === 'editar' && b.lugar && typeof b.lugar === 'object' && b.lugar.maps !== undefined ? L.mapaOk(b.lugar.maps) : null;
   const punto = mapaNuevo ? await L.puntoDelMapa(mapaNuevo) : null;
   const clBase = ac === 'clausulas' ? JSON.stringify(L.clausulasBase(datosDe(await store.get(L.CLAVE_DATOS, {})))) : '';
-  let p = null, nota = '', eliminado = false, sobran = [];
+  let p = null, nota = '', sobran = [];
   try {
     await store.actualizar(L.CLAVE, lista => {
       p = lista.find(x => x.folio === String(b.folio || ''));
@@ -403,18 +452,13 @@ async function privadoPost(req, res, b) {
       } else if (ac === 'estado') {
         const e = b.estado === 'cancelado' ? 'cancelado' : 'activo';
         if (p.estado !== e) { p.estado = e; L.hist(p, u.nombre, e === 'cancelado' ? 'Canceló el proyecto' + (b.motivo ? ': ' + txt(b.motivo, 160) : '') : 'Reactivó el proyecto'); nota = (e === 'cancelado' ? 'Canceló' : 'Reactivó') + ' el proyecto ' + p.folio + ' de ' + p.cliente.nombre; }
-      } else if (ac === 'eliminar') {
-        if (!esAdmin(u)) throw new Mal(403, 'Solo el administrador elimina proyectos');
-        if ((p.pagos || []).length) throw new Mal(400, 'Este proyecto tiene pagos registrados: cancélalo en lugar de eliminarlo');
-        lista.splice(lista.indexOf(p), 1); eliminado = true;
-        nota = 'Eliminó el proyecto ' + p.folio + ' de ' + p.cliente.nombre;
       } else throw new Mal(400, 'Acción desconocida');
       p.actualizado = ahora();
     });
   } catch (e) { if (e instanceof Mal) return error(res, e.status, e.message); throw e; }
   for (const f of sobran) await store.del('timg:' + f.slice(11, -4)).catch(() => {});
   if (nota) await B.anotar(u, TIPO_BIT, nota, p.folio);
-  return ok(res, eliminado ? { eliminado: p.folio } : { proyecto: paraSistema(p) });
+  return ok(res, { proyecto: paraSistema(p) });
 }
 
 module.exports = seguro(async (req, res) => {
