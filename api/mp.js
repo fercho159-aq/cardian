@@ -50,10 +50,14 @@ async function manejar(req, res) {
     try {
       const pagos = await MP.pagosRecientes(+b.dias || 30);
       const ventas = await store.get('ventas', []);
+      const medida = await store.get('medida', []);
       let aplicados = 0; const sueltos = [];
       for (const p of pagos) {
         if (p.status !== 'approved') continue;
         const folio = p.external_reference || (p.metadata && p.metadata.folio);
+        // Pago de un proyecto a la medida (folio AM-…): se aplica en su lista; si ya estaba, no se repite.
+        const pm = /^AM-\d+$/.test(folio || '') && medida.find(x => x.folio === folio);
+        if (pm) { if (!(pm.pagos || []).some(x => x.mpId === String(p.id))) { await MP.aplicarPago(p); aplicados++; } continue; }
         const v = folio && ventas.find(x => x.folio === folio);
         if (v) { if (!(v.pagos || []).some(x => x.mpId === String(p.id))) { await MP.aplicarPago(p); aplicados++; } }
         else sueltos.push({ id: String(p.id), cuando: p.date_approved || p.date_created, monto: Math.round(p.transaction_amount), quien: (p.payer && (p.payer.email || (p.payer.first_name ? p.payer.first_name + ' ' + (p.payer.last_name || '') : ''))) || '', metodo: p.payment_method_id || '', descripcion: p.description || '' });

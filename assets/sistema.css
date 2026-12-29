@@ -77,6 +77,22 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 .cot-calc .cot-l{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:3px 0}
 .cot-calc .totales small{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .cot-calc .totales .desc span:last-child{color:var(--ok)}
+/* A la medida (cocinas y clósets): modelos para elegir, cliente con foto y cuentas del proyecto */
+.med-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;max-height:292px;overflow:auto;padding:3px}
+.med-mods button{position:relative;border:1px solid var(--line);border-radius:10px;padding:0;background:var(--surface);color:var(--fg);cursor:pointer;overflow:hidden;font-family:inherit;text-align:left}
+.med-mods button img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.med-mods button span{display:block;font-size:11.5px;padding:5px 8px;font-weight:600;line-height:1.25}
+.med-mods button.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.med-mods .sube:not(.on){display:grid;place-items:center;align-content:center;gap:4px;min-height:104px;border-style:dashed;background:var(--surface-2);color:var(--muted);text-align:center}
+.med-mods .sube:not(.on) span{font-weight:400;padding:0 6px}
+.med-cli{display:flex;gap:14px;align-items:center;padding:14px 16px}
+.med-cli img{width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}
+#md .two>div,#md .field{min-width:0}
+#md .box{padding:14px 16px;max-height:none;overflow:visible;width:auto}
+#md .box h2{font-size:14px}
+.med-tot{margin-top:14px}
+.med-tot .ok{color:var(--ok);font-weight:600;font-size:12.5px}
+.med-tot .pend{color:var(--warn);font-size:12.5px}
 .cot-url{display:flex;gap:8px;margin:12px 0}
 .cot-url .input{flex:1;min-width:0;font-size:13px}
 .cot-acc{display:flex;gap:8px;flex-wrap:wrap}

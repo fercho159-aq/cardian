@@ -1,6 +1,7 @@
 /* Sistema de ventas y leads de Cardian Muebles.
    Una sola página: inicia sesión, carga los datos de /api/datos y pinta la vista según el #hash.
-   Admin: Hoy, Ventas, Sin pago, Leads, Muebles, Usuarios, Ajustes. Vendedor: Hoy, Muebles, Mis leads, Mis ventas, Sin pago, Mi cuenta. */
+   Admin: Hoy, Ventas, Sin pago, Leads, Muebles, Usuarios, Ajustes. Vendedor: Hoy, Muebles, Mis leads, Mis ventas, Sin pago, Mi cuenta.
+   «Cotizar y cobrar» y «A la medida» (cocinas y clósets) los ven el administrador y los vendedores. */
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -249,6 +250,7 @@
 
   // ───────── armazón ─────────
   const ICO = {
+    medida: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7.5 12.500l2 2M10.500 9.500l2 2M13.500 6.500l2 2"/></svg>',
     cotizar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h2M13.5 12h2M8.5 16h2M13.5 16h2"/></svg>',
     hoy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>',
     ventas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.5 12h-13z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>',
@@ -273,8 +275,8 @@
     const menu = sup()
       ? [['muebles', 'Muebles'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']]
       : admin()
-      ? [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['sinpago', 'Sin pago', pendientes], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['muebles', 'Muebles'], ['cupones', 'Cupones'], ['vendido', 'Lo vendido'], ['bitacora', 'Bitácora'], ['vendedores', 'Usuarios'], ['tutoriales', 'Tutoriales'], ['ajustes', 'Ajustes']]
-      : [['hoy', 'Hoy'], ['muebles', 'Muebles'], ['cotizar', 'Cotizar y cobrar'], ['leads', 'Mis leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['ventas', 'Mis ventas'], ['vendido', 'Lo que vendí'], ['sinpago', 'Sin pago', pendientes], ...(puede('vendCupones') ? [['cupones', 'Cupones']] : []), ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']];
+      ? [['hoy', 'Hoy'], ['ventas', 'Ventas'], ['sinpago', 'Sin pago', pendientes], ['cotizar', 'Cotizar y cobrar'], ['medida', 'A la medida'], ['leads', 'Leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['muebles', 'Muebles'], ['cupones', 'Cupones'], ['vendido', 'Lo vendido'], ['bitacora', 'Bitácora'], ['vendedores', 'Usuarios'], ['tutoriales', 'Tutoriales'], ['ajustes', 'Ajustes']]
+      : [['hoy', 'Hoy'], ['muebles', 'Muebles'], ['cotizar', 'Cotizar y cobrar'], ['medida', 'A la medida'], ['leads', 'Mis leads', leadsNuevos], ['whatsapp', 'WhatsApp', waNoLeidos], ['ventas', 'Mis ventas'], ['vendido', 'Lo que vendí'], ['sinpago', 'Sin pago', pendientes], ...(puede('vendCupones') ? [['cupones', 'Cupones']] : []), ['tutoriales', 'Tutoriales'], ['cuenta', 'Mi cuenta']];
     const r = ruta();
     $('#app').innerHTML = `<div class="shell">
       <nav class="side" id="side"><div class="brand"><img src="/img/logo.png" alt=""><span>Sistema</span></div>
@@ -777,8 +779,8 @@
   // Todo lo que hace el equipo: mensajes de WhatsApp (quién le escribió a quién), clientes, ventas, pagos,
   // productos, usuarios y accesos. Se pide aparte de los demás datos porque puede ser larga.
   const BIT = { lista: [], cuando: 0, cargando: false, f: { tipo: '', quien: '', q: '' } };
-  const BIT_TIPOS = ['WhatsApp', 'Cliente', 'Venta', 'Producto', 'Cupón', 'Usuario', 'Acceso', 'Ajustes'];
-  const BIT_CLASE = { WhatsApp: 'pagado', Venta: 'apartado', Cliente: 'recibido', Producto: 'listo', Usuario: 'origen', Acceso: 'origen', Ajustes: 'origen' };
+  const BIT_TIPOS = ['WhatsApp', 'Cliente', 'Venta', 'A la medida', 'Producto', 'Cupón', 'Usuario', 'Acceso', 'Ajustes'];
+  const BIT_CLASE = { WhatsApp: 'pagado', Venta: 'apartado', 'A la medida': 'listo', Cliente: 'recibido', Producto: 'listo', Usuario: 'origen', Acceso: 'origen', Ajustes: 'origen' };
   async function cargarBitacora() {
     if (BIT.cargando) return; BIT.cargando = true;
     try { const d = await api('/api/datos?c=bitacora&n=1000'); BIT.lista = d.bitacora || []; BIT.cuando = Date.now(); } catch (e) { toast(e.message); }
@@ -2447,6 +2449,326 @@
   }
 
   // ───────── router ─────────
+  // ───────── A la medida: proyectos de cocinas y clósets ─────────
+  // El camino: cotización estimada → visita para tomar medidas → precio final → pago inicial (50 %) → fabricación → instalación.
+  // Las cuentas vienen hechas del servidor (p.c) y aquí solo se muestran. Se lee al abrir la pantalla, no en el refresco del sistema.
+  const MED = { lista: null, datos: {}, modelos: [], mp: false, leido: 0, leyendo: false, de: null, pest: 'proyectos', filtro: '', q: '', metodo: '', hecho: null };
+  const MED_ET = [['estimado', 'Cotización estimada'], ['visita', 'Visita agendada'], ['medidas', 'Diseño y precio final'], ['fabricacion', 'En fabricación'], ['instalacion', 'Instalación'], ['terminado', 'Proyecto terminado']];
+  const MED_ET_N = Object.fromEntries(MED_ET);
+  const MED_ET_B = { estimado: 'cotizado', visita: 'recibido', medidas: 'listo', fabricacion: 'fabricando', instalacion: 'en-camino', terminado: 'entregado' };
+  const MED_TIPO = { cocina: 'Cocina integral', closet: 'Clóset', paquete: 'Paquete de cocina y clóset' };
+  const MED_CONC = { visita: 'Visita para tomar medidas', inicial: 'Pago inicial (50 %)', final: 'Pago final' };
+  const MED_MET = [['efectivo', 'Efectivo'], ['mercado-pago', 'Mercado Pago'], ['transferencia', 'Transferencia'], ['tarjeta', 'Tarjeta'], ['deposito', 'Depósito'], ['otro', 'Otro']];
+  const MED_MET_N = Object.fromEntries(MED_MET);
+  const MED_SUB = 'Cocinas y clósets a la medida: cotización estimada, visita, pagos, recibos y contrato de cada proyecto.';
+  const medLiga = p => location.origin + '/mi-proyecto?f=' + p.folio + '&k=' + p.k;
+  const medRecibo = (p, g) => '/recibo?f=' + p.folio + '&k=' + p.k + '&p=' + g.id;
+  const medContrato = p => '/contrato?f=' + p.folio + '&k=' + p.k;
+  const medDe = folio => (MED.lista || []).find(x => x.folio === folio);
+  const medPon = p => { MED.lista = [p, ...(MED.lista || []).filter(x => x.folio !== p.folio)].sort((a, b) => b.creado.localeCompare(a.creado)); return p; };
+  const medEtapa = p => p.estado === 'cancelado' ? '<span class="badge cancelado">Cancelado</span>' : `<span class="badge ${MED_ET_B[p.etapa] || 'origen'}">${esc(MED_ET_N[p.etapa] || p.etapa)}</span>`;
+  const medSigue = p => {
+    const c = p.c; if (p.estado === 'cancelado') return '—';
+    if (c.sigue) return `${esc(MED_CONC[c.sigue])}<small>${fmt(c.montoSigue)}</small>`;
+    return c.definitivo ? '<span class="badge pagado">Pagado completo</span>' : 'Poner el precio final<small>después de la visita</small>';
+  };
+  // El mensaje que acompaña a la liga cambia según en qué va el proyecto.
+  function medMensaje(p) {
+    const c = p.c, n = (p.cliente.nombre || '').split(' ')[0], hola = 'Hola' + (n ? ' ' + n : ''), url = medLiga(p);
+    const que = (MED_TIPO[p.tipo] || 'Proyecto').toLowerCase() + ' a la medida';
+    if (!c.definitivo) {
+      const lineas = [[p.modelo, p.descripcion].filter(Boolean).join(' · '), p.medida ? 'Medida aproximada: ' + p.medida : '', 'Precio estimado: ' + fmt(p.estimado) + ' *sin IVA'].filter(Boolean).map(x => '• ' + x).join('\n');
+      const visita = c.faltaVisita > 0 ? `Para darte el precio exacto vamos a tu casa a tomar las medidas. La visita cuesta ${fmt(c.visita)} y se descuenta de tu pedido.`
+        : c.visita > 0 ? 'Tu visita para tomar las medidas ya está pagada y se descuenta de tu pedido.' : 'Para darte el precio exacto vamos a tu casa a tomar las medidas, sin costo.';
+      return `${hola}, te comparto la cotización estimada de tu ${que} en Cardian Muebles:\n\n${lineas}\n\n${visita}\n\nAquí puedes ver el detalle${c.faltaVisita > 0 ? ', pagar la visita en línea' : ''} y seguir el avance de tu proyecto:\n${url}`;
+    }
+    const total = `${fmt(c.total)}${c.iva ? ' con IVA' : ' *sin IVA'}`;
+    if (c.sigue === 'inicial') return `${hola}, ya tenemos el precio final de tu ${que}: ${total}.\n\nPara empezar la fabricación se paga el 50 %: ${fmt(c.faltaInicial)}${c.aCuenta && c.descVisita === 'inicial' ? ' (ya con los ' + fmt(c.aCuenta) + ' de la visita descontados)' : ''}. El resto se paga al final${c.aCuenta && c.descVisita === 'final' ? ', y ahí se te descuentan los ' + fmt(c.aCuenta) + ' de la visita' : ''}.\n\nAquí puedes revisar el detalle${(p.contrato || {}).listo ? ', leer y aceptar el contrato' : ''} y pagar en línea de forma segura:\n${url}`;
+    if (c.sigue === 'final') return `${hola}, tu ${que} va en «${MED_ET_N[p.etapa] || ''}». Falta el pago final de ${fmt(c.faltaFinal)}.\n\nAquí puedes ver el avance, tus recibos y pagar en línea de forma segura:\n${url}`;
+    if (c.sigue === 'visita') return `${hola}, aquí puedes ver el detalle de tu ${que} y pagar la visita de ${fmt(c.faltaVisita)}:\n${url}`;
+    return `${hola}, aquí puedes ver cómo va tu ${que} y descargar tus recibos:\n${url}`;
+  }
+  async function medCargar(forzar) {
+    if (MED.leyendo || (!forzar && Date.now() - MED.leido < 60000)) return;
+    MED.leyendo = true;
+    try { const d = await api('/api/medida'); MED.lista = d.proyectos || []; MED.datos = d.datos || {}; MED.modelos = d.modelos || []; MED.mp = !!d.mp; }
+    catch (e) { if (!MED.lista) MED.lista = []; toast(e.message); }
+    MED.leido = Date.now(); MED.leyendo = false;
+    if (ruta() === 'medida' && !$('#modal')) vistaMedida();
+  }
+  // Las cuentas del proyecto, renglón por renglón.
+  function medCuentasHtml(p) {
+    const c = p.c, fila = (a, b, cls) => `<div${cls ? ` class="${cls}"` : ''}><span>${a}</span><span>${b}</span></div>`;
+    const est = (falta, pag) => falta <= 0 ? ' <b class="ok">✓ pagado</b>' : pag > 0 ? ` <span class="pend">faltan ${fmt(falta)}</span>` : ' <span class="pend">por cobrar</span>';
+    if (!c.definitivo) return `<div class="totales med-tot">${fila('Precio estimado', fmt(p.estimado))}${fila('Visita para tomar medidas' + (c.visita ? est(c.faltaVisita, c.visitaPagada) : ''), c.visita ? fmt(c.visita) : 'Sin costo')}</div>
+      <p class="note" style="margin:8px 0 0">Después de la visita escribe arriba el <b>precio final</b>: con eso el sistema calcula el pago inicial del 50 % y se lo pide al cliente en su liga.</p>`;
+    const menos = c.aCuenta ? ', menos la visita' : '';
+    return `<div class="totales med-tot">${fila('Precio final', fmt(c.base))}${c.iva ? fila('IVA 16 % (factura)', fmt(c.iva)) : ''}${fila('Total del proyecto', fmt(c.total), 't')}
+      ${c.visita ? fila('Visita' + est(c.faltaVisita, c.visitaPagada) + (c.aCuenta ? ' · se toma a cuenta' : ''), (c.aCuenta ? '−' : '') + fmt(c.aCuenta || c.visita)) : ''}
+      ${fila('Pago inicial (50 %' + (c.descVisita === 'inicial' ? menos : '') + ')' + est(c.faltaInicial, c.pagInicial), fmt(c.inicial))}
+      ${fila('Pago final' + (c.descVisita === 'final' ? menos : '') + est(c.faltaFinal, c.pagFinal), fmt(c.final))}
+      ${fila('Por cobrar', fmt(c.saldo), 't')}</div>`;
+  }
+
+  function vistaMedida() {
+    if (MED.de !== S.yo.id) Object.assign(MED, { de: S.yo.id, lista: null, leido: 0, hecho: null });
+    medCargar();
+    const l = MED.lista;
+    const acc = '<button class="btn sm" id="mRef">↻ Actualizar</button><button class="btn gold sm" id="mNuevo">+ Nueva cotización</button>';
+    if (!l) { shell('<div class="empty">Cargando los proyectos…</div>', 'A la medida', MED_SUB, acc); $('#mRef').onclick = () => medCargar(true); $('#mNuevo').onclick = () => toast('Espera un momento a que carguen los proyectos'); return; }
+    const vivos = l.filter(p => p.estado !== 'cancelado');
+    const pagos = l.flatMap(p => (p.pagos || []).map(g => ({ p, g }))).sort((a, b) => b.g.cuando.localeCompare(a.g.cuando));
+    const cobrado = fn => pagos.filter(x => fn(x.g.metodo)).reduce((s, x) => s + x.g.monto, 0);
+    const efe = cobrado(x => x === 'efectivo'), mp = cobrado(x => x === 'mercado-pago'), otras = cobrado(x => x !== 'efectivo' && x !== 'mercado-pago');
+    const porCobrar = vivos.reduce((s, p) => s + (p.c.definitivo ? p.c.saldo : p.c.faltaVisita), 0);
+    const nPagos = fn => { const n = pagos.filter(x => fn(x.g.metodo)).length; return n + (n === 1 ? ' pago' : ' pagos'); };
+    const kpis = `<div class="grid kpis" style="margin-bottom:16px">
+      <div class="kpi"><small>Proyectos en curso</small><b>${vivos.filter(p => p.etapa !== 'terminado').length}</b><span>${l.length} en total</span></div>
+      <div class="kpi"><small>Cobrado en efectivo</small><b>${fmt(efe)}</b><span>${nPagos(x => x === 'efectivo')}</span></div>
+      <div class="kpi"><small>Cobrado por Mercado Pago</small><b>${fmt(mp)}</b><span>${nPagos(x => x === 'mercado-pago')}</span></div>
+      ${otras ? `<div class="kpi"><small>Transferencia y otras</small><b>${fmt(otras)}</b><span>${nPagos(x => x !== 'efectivo' && x !== 'mercado-pago')}</span></div>` : ''}
+      <div class="kpi ${porCobrar ? 'warn' : ''}"><small>Por cobrar</small><b>${fmt(porCobrar)}</b><span>de proyectos en curso</span></div></div>`;
+    const h = MED.hecho && medDe(MED.hecho);
+    const hecho = h ? `<div class="box cot-hecho" style="margin-bottom:16px"><span class="badge pagado">Cotización lista</span>
+        <h2 style="font-size:18px;margin:10px 0 4px">${h.folio} · ${esc(h.cliente.nombre)} · ${fmt(h.estimado)} estimado</h2>
+        <p class="note">Mándale esta liga al cliente. Ahí ve su cotización estimada${h.visita ? ' y paga la visita con Mercado Pago' : ''}; después, en la misma liga, va viendo cómo avanza su proyecto, sus pagos y su contrato.</p>
+        <div class="cot-url"><input class="input" id="mhUrl" readonly value="${esc(medLiga(h))}"><button type="button" class="btn gold sm" id="mhCop">Copiar liga</button></div>
+        <div class="cot-acc">${h.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(h.cliente.tel, medMensaje(h))}">Enviar por WhatsApp</a>` : ''}<button type="button" class="btn sm" id="mhMsg">Copiar mensaje con la liga</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(medLiga(h))}">Ver como la ve el cliente</a><button type="button" class="btn sm" id="mhAbre">Abrir el proyecto</button><button type="button" class="btn sm" id="mhCierra">Cerrar</button></div>
+        <pre class="cot-msg">${esc(medMensaje(h))}</pre></div>` : '';
+    const pests = [['proyectos', 'Proyectos (' + l.length + ')'], ['pagos', 'Pagos recibidos (' + pagos.length + ')'], ...(admin() ? [['datos', 'Datos del contrato']] : [])];
+    if (!pests.some(x => x[0] === MED.pest)) MED.pest = 'proyectos';
+    const tabs = `<div class="tabs">${pests.map(([k, t]) => `<button type="button" data-mpest="${k}" class="${MED.pest === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    let cuerpo = '';
+    if (MED.pest === 'proyectos') {
+      const q = MED.q.trim().toLowerCase();
+      const vis = l.filter(p => (MED.filtro === 'cancelado' ? p.estado === 'cancelado' : !MED.filtro || (p.estado !== 'cancelado' && p.etapa === MED.filtro)) && (!q || (p.folio + ' ' + p.cliente.nombre + ' ' + (p.cliente.tel || '') + ' ' + (p.modelo || '')).toLowerCase().includes(q)));
+      const cuenta = k => k === 'cancelado' ? l.length - vivos.length : vivos.filter(p => p.etapa === k).length;
+      const chips = [['', 'Todos'], ...MED_ET, ['cancelado', 'Cancelados']].filter(([k]) => !k || cuenta(k) || MED.filtro === k);
+      cuerpo = `<div class="filters"><input class="input buscar" id="mq" placeholder="Buscar cliente, folio o modelo…" value="${esc(MED.q)}">
+          <div class="sel-estado">${chips.map(([k, t]) => `<button type="button" data-mfil="${k}" class="${MED.filtro === k ? 'on' : ''}">${t}${k ? ' (' + cuenta(k) + ')' : ''}</button>`).join('')}</div></div>
+        <div class="table-wrap">${vis.length ? `<table class="table"><thead><tr><th>Folio</th><th>Cliente</th><th>Proyecto</th><th>Etapa</th><th class="num">Precio</th><th class="num">Cobrado</th><th>Lo que sigue</th><th></th></tr></thead><tbody>
+          ${vis.map(p => `<tr><td style="white-space:nowrap"><b>${p.folio}</b><small>${dia(p.creado)}${admin() ? ' · ' + esc(p.vendedorNombre || nombreU(p.vendedorId)) : ''}</small></td>
+            <td>${esc(p.cliente.nombre)}<small>${esc(p.cliente.tel || 'Sin WhatsApp')}</small></td>
+            <td>${p.foto ? `<img class="venta-mini" src="/${esc(p.foto)}" alt="" loading="lazy">` : ''}${esc(MED_TIPO[p.tipo] || '')}<small>${esc([p.modelo, p.medida].filter(Boolean).join(' · '))}</small></td>
+            <td>${medEtapa(p)}</td><td class="num">${fmt(p.c.total)}<small>${p.c.definitivo ? 'precio final' : 'estimado'}</small></td><td class="num">${fmt(p.c.cobrado)}</td><td>${medSigue(p)}</td>
+            <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm" data-mliga="${p.folio}">Copiar liga</button><button class="btn gold sm" data-mabre="${p.folio}">Abrir</button></div></td></tr>`).join('')}
+          </tbody></table>` : `<div class="empty">${l.length ? 'Ningún proyecto coincide con ese filtro.' : 'Todavía no hay proyectos. Empieza con «+ Nueva cotización»: se llena el nombre del cliente, el modelo, el precio estimado y el precio de la visita, y el sistema te da la liga para mandársela.'}</div>`}</div>`;
+    } else if (MED.pest === 'pagos') {
+      const es = g => !MED.metodo || (MED.metodo === 'otras' ? g.metodo !== 'efectivo' && g.metodo !== 'mercado-pago' : g.metodo === MED.metodo);
+      const vis = pagos.filter(x => es(x.g));
+      cuerpo = `<div class="filters"><div class="sel-estado">${[['', 'Todos'], ['efectivo', 'Efectivo'], ['mercado-pago', 'Mercado Pago'], ['otras', 'Transferencia y otras']].map(([k, t]) => `<button type="button" data-mmet="${k}" class="${MED.metodo === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+          <span class="note">${vis.length} pago${vis.length === 1 ? '' : 's'} · ${fmt(vis.reduce((s, x) => s + x.g.monto, 0))}</span></div>
+        <div class="table-wrap">${vis.length ? `<table class="table"><thead><tr><th>Fecha</th><th>Proyecto</th><th>Qué pagó</th><th>Forma de pago</th><th>Lo registró</th><th class="num">Monto</th><th></th></tr></thead><tbody>
+          ${vis.slice(0, 300).map(({ p, g }) => `<tr><td><b>${dia(g.cuando)}</b><small>${new Date(g.cuando).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</small></td>
+            <td>${p.folio}<small>${esc(p.cliente.nombre)}</small></td><td>${esc(MED_CONC[g.concepto] || g.concepto)}</td>
+            <td><span class="badge ${g.metodo === 'mercado-pago' ? 'recibido' : g.metodo === 'efectivo' ? 'pagado' : 'origen'}">${esc(MED_MET_N[g.metodo] || g.metodo)}</span>${g.ref ? `<small>${esc(g.ref)}</small>` : ''}</td>
+            <td>${esc(g.quien || '')}</td><td class="num">${fmt(g.monto)}</td>
+            <td><div style="display:flex;gap:6px;justify-content:flex-end"><a class="btn sm" target="_blank" rel="noopener" href="${esc(medRecibo(p, g))}">Recibo</a><button class="btn sm" data-mabre="${p.folio}">Abrir</button></div></td></tr>`).join('')}
+          </tbody></table>` : '<div class="empty">Todavía no hay pagos registrados.</div>'}</div>`;
+    } else {
+      const d = MED.datos || {};
+      cuerpo = `<div class="box" style="max-width:780px"><h2>Datos del negocio para los contratos</h2>
+        <p class="note" style="margin:-4px 0 12px">Salen en todos los contratos. Lo que dejes en blanco aparece como un renglón para llenarlo a mano. El texto del contrato es una plantilla general: conviene que lo revise quien les lleva lo legal antes de usarlo.</p>
+        <div class="fields">
+          <div class="field"><label>Nombre o razón social</label><input class="input" id="mdtRazon" maxlength="120" value="${esc(d.razon || '')}"></div>
+          <div class="field"><label>RFC</label><input class="input" id="mdtRfc" maxlength="13" value="${esc(d.rfc || '')}"></div>
+          <div class="field full"><label>Domicilio del negocio</label><input class="input" id="mdtDom" maxlength="240" value="${esc(d.domicilio || '')}"></div>
+          <div class="field"><label>Quién firma por el negocio</label><input class="input" id="mdtRep" maxlength="80" value="${esc(d.representante || '')}"></div>
+          <div class="field"><label>Lugar de firma y de aclaraciones</label><input class="input" id="mdtLugar" maxlength="80" value="${esc(d.lugar || '')}" placeholder="Ciudad y estado"></div>
+          <div class="field full"><label>Cláusula de cancelación (en blanco se usa la estándar)</label><textarea class="input" id="mdtCanc" rows="4" maxlength="900" placeholder="Estándar: la visita no se reembolsa una vez hecha; iniciada la fabricación, el pago inicial se aplica a los materiales y al trabajo ya realizados.">${esc(d.cancelacion || '')}</textarea></div>
+        </div><button type="button" class="btn gold sm" id="mdtGuardar">Guardar datos</button></div>`;
+    }
+    shell(hecho + kpis + tabs + cuerpo, 'A la medida', MED_SUB, acc);
+    $('#mRef').onclick = () => medCargar(true);
+    $('#mNuevo').onclick = () => medForm();
+    $$('[data-mpest]').forEach(b => b.onclick = () => { MED.pest = b.dataset.mpest; vistaMedida(); });
+    $$('[data-mfil]').forEach(b => b.onclick = () => { MED.filtro = b.dataset.mfil; vistaMedida(); });
+    $$('[data-mmet]').forEach(b => b.onclick = () => { MED.metodo = b.dataset.mmet; vistaMedida(); });
+    $$('[data-mabre]').forEach(b => b.onclick = () => medDetalle(b.dataset.mabre));
+    $$('[data-mliga]').forEach(b => b.onclick = () => { const p = medDe(b.dataset.mliga); if (p) copiar(medLiga(p), 'Liga copiada: pégala en el chat del cliente'); });
+    const mq = $('#mq'); if (mq) mq.oninput = () => { MED.q = mq.value; vistaMedida(); const i = $('#mq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+    if (h) {
+      $('#mhUrl').onclick = e => e.target.select();
+      $('#mhCop').onclick = () => copiar(medLiga(h), 'Liga copiada: pégala en el chat del cliente');
+      $('#mhMsg').onclick = () => copiar(medMensaje(h), 'Mensaje copiado: pégalo en WhatsApp');
+      $('#mhAbre').onclick = () => medDetalle(h.folio);
+      $('#mhCierra').onclick = () => { MED.hecho = null; vistaMedida(); };
+    }
+    if ($('#mdtGuardar')) $('#mdtGuardar').onclick = async () => {
+      try { MED.datos = (await api('/api/medida', { accion: 'datos', razon: $('#mdtRazon').value, rfc: $('#mdtRfc').value, domicilio: $('#mdtDom').value, representante: $('#mdtRep').value, lugar: $('#mdtLugar').value, cancelacion: $('#mdtCanc').value })).datos; toast('Datos del contrato guardados'); }
+      catch (e) { toast(e.message); }
+    };
+  }
+
+  // Cotización nueva o cambio de los datos del proyecto. El modelo se elige de los de la página o se sube una foto.
+  function medForm(p) {
+    const d = p ? { tipo: p.tipo, foto: p.foto || '', fotoData: '' } : { tipo: 'cocina', foto: '', fotoData: '' };
+    const m = modal(p ? 'Editar ' + esc(p.folio) : 'Nueva cotización a la medida', `
+      <div class="fields">
+        <div class="field"><label>Nombre del cliente</label><input class="input" id="mfNom" maxlength="80" value="${esc(p ? p.cliente.nombre : '')}" placeholder="Nombre y apellido"></div>
+        <div class="field"><label>WhatsApp (10 dígitos)</label><input class="input" id="mfTel" inputmode="numeric" maxlength="16" value="${esc(p ? p.cliente.tel || '' : '')}" placeholder="5512345678"></div>
+        <div class="field full"><label>¿Qué va a ser?</label><div class="sel-estado" id="mfTipo">${Object.entries(MED_TIPO).map(([k, t]) => `<button type="button" data-v="${k}" class="${d.tipo === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+        <div class="field full"><label>Modelo: elige uno de los de la página o sube una foto</label><div id="mfMods"></div><input type="file" accept="image/*" hidden id="mfFile"></div>
+        <div class="field"><label>Modelo o referencia</label><input class="input" id="mfMod" maxlength="60" value="${esc(p ? p.modelo || '' : '')}" placeholder="Ej. Cocina 3"></div>
+        <div class="field"><label>Medida aproximada</label><input class="input" id="mfMed" maxlength="60" value="${esc(p ? p.medida || '' : '')}" placeholder="Ej. 3 metros de pared"></div>
+        <div class="field full"><label>Lo que se platicó con el cliente (opcional)</label><textarea class="input" id="mfDesc" rows="2" maxlength="400" placeholder="Forma, color, acabados, lo que lleva…">${esc(p ? p.descripcion || '' : '')}</textarea></div>
+        <div class="field"><label>Precio estimado (sin IVA)</label><input class="input" id="mfEst" type="text" inputmode="decimal" autocomplete="off" value="${esc(p ? p.estimado : '')}" placeholder="0"></div>
+        <div class="field"><label>Precio de la visita</label><input class="input" id="mfVis" type="text" inputmode="decimal" autocomplete="off" value="${esc(p ? p.visita : '')}" placeholder="0 si no se cobra"></div>
+      </div>
+      <p class="note">El precio estimado es aproximado: el precio final se pone después de la visita, ya con las medidas exactas. Lo que el cliente pague de visita se le descuenta de su pedido.</p>`,
+      `<button type="button" class="btn" data-x>Cancelar</button><button type="button" class="btn gold" id="mfOk">${p ? 'Guardar' : 'Guardar y hacer la liga'}</button>`, { wide: true });
+    const pintaMods = () => {
+      const lista = MED.modelos.filter(x => d.tipo === 'paquete' || x.tipo === d.tipo);
+      const propia = d.fotoData || (d.foto && !MED.modelos.some(x => x.foto === d.foto) ? '/' + d.foto : '');
+      $('#mfMods').innerHTML = `<div class="med-mods"><button type="button" class="sube ${propia ? 'on' : ''}" data-sube>${propia ? `<img src="${esc(propia)}" alt=""><span>Tu foto · cambiar</span>` : '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2.5"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><span>Subir una foto</span>'}</button>
+        ${lista.map(x => `<button type="button" data-mod="${esc(x.n)}" class="${d.foto === x.foto && !d.fotoData ? 'on' : ''}" title="${esc(x.t)}"><img src="/${esc(x.foto)}" alt="${esc(x.n)}" loading="lazy"><span>${esc(x.n)}</span></button>`).join('')}</div>`;
+      $('[data-sube]', $('#mfMods')).onclick = () => $('#mfFile').click();
+      $$('[data-mod]', $('#mfMods')).forEach(b => b.onclick = () => {
+        const x = MED.modelos.find(y => y.n === b.dataset.mod), ya = d.foto === x.foto && !d.fotoData, im = $('#mfMod'), id = $('#mfDesc');
+        const deLista = (v, campo) => !v.trim() || MED.modelos.some(y => y[campo] === v.trim());
+        d.fotoData = ''; d.foto = ya ? '' : x.foto;
+        // El nombre y la descripción del modelo se ponen solos, sin pisar lo que el vendedor haya escrito a mano.
+        if (deLista(im.value, 'n')) im.value = ya ? '' : x.n;
+        if (deLista(id.value, 't')) id.value = ya ? '' : x.t;
+        pintaMods();
+      });
+    };
+    pintaMods();
+    $$('#mfTipo button').forEach(b => b.onclick = () => { d.tipo = b.dataset.v; $$('#mfTipo button').forEach(x => x.classList.toggle('on', x === b)); pintaMods(); });
+    $('#mfFile').onchange = async () => { const f = $('#mfFile').files[0]; $('#mfFile').value = ''; if (!f) return; try { d.fotoData = await comprimirFoto(f, 1100, 180000); d.foto = ''; pintaMods(); } catch (e) { toast(e.message); } };
+    $('#mfOk').onclick = async () => {
+      const b = $('#mfOk'); b.disabled = true;
+      try {
+        if (d.fotoData && !d.foto) d.foto = (await api('/api/tienda', { data: d.fotoData, uso: 'venta' })).ruta;
+        const datos = { cliente: { nombre: $('#mfNom').value, tel: $('#mfTel').value }, tipo: d.tipo, modelo: $('#mfMod').value, foto: d.foto, medida: $('#mfMed').value, descripcion: $('#mfDesc').value, estimado: num($('#mfEst').value), visita: num($('#mfVis').value) };
+        const r = await api('/api/medida', p ? { accion: 'editar', folio: p.folio, ...datos } : { accion: 'crear', ...datos });
+        medPon(r.proyecto); m.cerrar();
+        if (p) { toast('Datos guardados'); medDetalle(p.folio); }
+        else { MED.hecho = r.proyecto.folio; MED.pest = 'proyectos'; MED.filtro = ''; vistaMedida(); window.scrollTo(0, 0); toast('Cotización guardada: ya puedes mandarle la liga al cliente'); }
+      } catch (e) { toast(e.message); b.disabled = false; }
+    };
+  }
+
+  // El proyecto completo: liga del cliente, cuentas, etapa, pagos con su recibo, contrato e historial.
+  function medDetalle(folio) {
+    if (!medDe(folio)) return;
+    const m = modal('Proyecto ' + esc(folio), '<div id="md"></div>', '', { wide: true });
+    // Al cerrar la ventana se repinta la lista, que pudo cambiar.
+    m.el.addEventListener('click', e => { if (e.target === m.el || e.target.closest('[data-x]')) setTimeout(() => { if (ruta() === 'medida' && !$('#modal')) vistaMedida(); }, 0); });
+    // Manda un cambio y repinta. Lo que estaba a medio escribir en otras partes de la ventana se conserva.
+    const hacer = async (cuerpo, aviso, propios) => {
+      const sucio = i => i.tagName === 'SELECT' ? [...i.options].some(o => o.selected !== o.defaultSelected) : i.value !== i.defaultValue;
+      const guarda = $$('#md input[id],#md textarea[id],#md select[id]').filter(i => !(propios || []).includes(i.id) && sucio(i)).map(i => [i.id, i.value]);
+      try {
+        const r = await api('/api/medida', { folio, ...cuerpo });
+        if (r.eliminado) { MED.lista = MED.lista.filter(x => x.folio !== folio); if (MED.hecho === folio) MED.hecho = null; m.cerrar(); vistaMedida(); toast('Proyecto eliminado'); return null; }
+        medPon(r.proyecto); pintar();
+        guarda.forEach(([id, v]) => { const i = document.getElementById(id); if (i) i.value = v; });
+        if (aviso) toast(aviso);
+        return r.proyecto;
+      } catch (e) { toast(e.message); return null; }
+    };
+    const pintar = () => {
+      const p = medDe(folio), c = p.c, k = p.contrato || {}, cancelado = p.estado === 'cancelado';
+      const iEt = MED_ET.findIndex(e => e[0] === p.etapa);
+      const cuandoEt = id => { const e = (p.etapas || []).filter(x => x.etapa === id).pop(); return e ? dia(e.cuando) : ''; };
+      const msg = medMensaje(p), url = medLiga(p);
+      const debe = { visita: c.faltaVisita, inicial: c.faltaInicial, final: c.faltaFinal };
+      const conceptos = [...(c.faltaVisita > 0 ? ['visita'] : []), ...(c.faltaInicial > 0 ? ['inicial'] : []), ...(c.definitivo && c.saldo > 0 ? ['final'] : [])];
+      const sinCobro = c.definitivo ? 'Este proyecto ya está pagado completo.' : c.visita ? 'La visita ya está pagada. Para registrar el pago inicial, primero guarda el precio final en «Cuentas».' : 'La visita es sin costo. Para registrar pagos, primero guarda el precio final en «Cuentas».';
+      const concDef = c.sigue || conceptos[0] || 'visita';
+      const trabajoDef = [(MED_TIPO[p.tipo] || 'Proyecto') + ' a la medida', p.modelo, p.descripcion, p.medida ? 'Medida aproximada: ' + p.medida : ''].filter(Boolean).join('. ') + '.';
+      const kEstado = k.aceptado ? `<span class="badge pagado">Aceptado</span> <span class="note">por ${esc(k.aceptado.nombre)} · ${fecha(k.aceptado.cuando)}</span>` : k.listo && c.definitivo ? '<span class="badge pendiente">Listo · falta que el cliente lo acepte</span>' : '<span class="badge origen">Sin preparar</span>';
+      $('#md').innerHTML = `
+        <div class="two">
+          <div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${medEtapa(p)}<span class="badge origen">${esc(MED_TIPO[p.tipo] || '')}</span><span class="note">${fecha(p.creado)} · Vendedor: ${esc(p.vendedorNombre || nombreU(p.vendedorId))}</span></div>
+            <div class="box med-cli" style="margin-bottom:12px">${p.foto ? `<img src="/${esc(p.foto)}" alt="">` : ''}<div><b>${esc(p.cliente.nombre)}</b> <span class="note">${esc(p.cliente.tel || 'Sin WhatsApp')}</span>
+              <div class="note" style="margin-top:4px">${esc([p.modelo, p.descripcion].filter(Boolean).join(' · ') || 'Sin descripción')}${p.medida ? ' · Medida aproximada: ' + esc(p.medida) : ''}</div>
+              <button type="button" class="link" id="mdEdit" style="margin-top:6px;font-size:13px">Editar cliente, modelo o foto</button></div></div>
+            <div class="box" style="margin-bottom:12px;border-color:var(--gold)"><h2 style="font-size:14px">Liga del cliente</h2>
+              <p class="note" style="margin:-6px 0 0">En esta liga el cliente ve su cotización y cómo va su proyecto, paga con Mercado Pago, descarga sus recibos y acepta el contrato. Es la misma de principio a fin.</p>
+              <div class="cot-url"><input class="input" id="mdUrl" readonly value="${esc(url)}"><button type="button" class="btn gold sm" id="mdCop">Copiar liga</button></div>
+              <div class="cot-acc">${p.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(p.cliente.tel, msg)}">Enviar por WhatsApp</a>` : ''}<button type="button" class="btn sm" id="mdMsg">Copiar mensaje</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(url)}">Ver como la ve el cliente</a></div>
+              <pre class="cot-msg">${esc(msg)}</pre>${MED.mp ? '' : '<p class="note" style="margin:8px 0 0">Mercado Pago no está conectado: el cliente verá la opción de escribir por WhatsApp para pagar.</p>'}</div>
+            <div class="box" style="margin-bottom:12px"><h2 style="font-size:14px">Cuentas</h2>
+              <div class="fields">
+                <div class="field"><label>Precio estimado (sin IVA)</label><input class="input" id="mdEst" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.estimado)}"></div>
+                <div class="field"><label>Precio de la visita</label><input class="input" id="mdVis" type="text" inputmode="decimal" autocomplete="off" value="${esc(p.visita)}" title="Pon 0 si no se cobra la visita"></div>
+                <div class="field"><label>Precio final (sin IVA)</label><input class="input" id="mdPre" type="text" inputmode="decimal" autocomplete="off" value="${p.precio ? esc(p.precio) : ''}" placeholder="Después de la visita"></div>
+                <div class="field"><label>IVA</label><select class="input" id="mdIva">${opts([['', 'Sin IVA'], ['1', 'Más IVA 16 % (factura)']], p.iva ? '1' : '')}</select></div>
+                <div class="field full"><label>Lo pagado de la visita se descuenta del…</label><div class="sel-estado" id="mdDesc">${[['inicial', 'Pago inicial (50 %)'], ['final', 'Pago final']].map(([v, t]) => `<button type="button" data-v="${v}" class="${c.descVisita === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+              </div>
+              <button type="button" class="btn gold sm" id="mdCuentas">Guardar cuentas</button>
+              ${medCuentasHtml(p)}<p class="note" style="margin:8px 0 0">${c.iva ? 'El total ya incluye el IVA.' : '*Precios sin IVA.'}</p></div>
+            <h2 style="font-size:14px;margin:16px 0 6px">Historial</h2><ul class="hist">${(p.historial || []).slice().reverse().slice(0, 25).map(x => `<li><time>${fecha(x.cuando)}</time><span><b>${esc(x.quien)}</b> · ${esc(x.que)}</span></li>`).join('')}</ul>
+          </div>
+          <div>
+            <div class="box" style="padding:14px 16px;margin-bottom:12px;border-color:var(--gold)"><h2 style="font-size:14px">Etapa del proyecto</h2>
+              <p class="note" style="margin:-6px 0 0">El cliente la ve en su liga. Avanza sola cuando se paga la visita y el pago inicial; lo demás lo marcas tú.</p>
+              <div class="etapas">${MED_ET.map(([id, t], n) => `<button type="button" data-met="${id}" class="${n < iEt ? 'hecho' : ''} ${n === iEt ? 'on hecho' : ''}"><i>${n <= iEt ? '✓' : ''}</i>${t}<small>${n <= iEt ? cuandoEt(id) : ''}</small></button>`).join('')}</div>
+              <div class="fields" style="margin-top:12px">
+                <div class="field full"><label>Día y hora de la visita</label><input class="input" type="datetime-local" id="mdFV" value="${esc(p.fechaVisita || '')}"></div>
+                <div class="field full"><label>Entrega estimada (instalación)</label><input class="input" type="date" id="mdFE" value="${esc(p.fechaEntrega || '')}"></div>
+                <div class="field full"><label>Nota para el cliente (opcional)</label><input class="input" id="mdNota" maxlength="240" value="${esc(p.notaCliente || '')}" placeholder="Ej. Te marcamos un día antes de la visita"></div>
+              </div><button type="button" class="btn sm" id="mdFechas">Guardar fechas y nota</button></div>
+            <div class="box" style="padding:14px 16px;margin-bottom:12px"><h2 style="font-size:14px">Pagos</h2>
+              <div class="pagos">${(p.pagos || []).map(g => `<div><span>${fecha(g.cuando)}<br><small>${esc(MED_CONC[g.concepto] || g.concepto)} · ${esc(MED_MET_N[g.metodo] || g.metodo)}${g.ref ? ' · ' + esc(g.ref) : ''}${g.metodo !== 'mercado-pago' && g.quien ? ' · ' + esc(g.quien) : ''}</small></span><span style="display:flex;gap:6px;align-items:center;white-space:nowrap"><b>${fmt(g.monto)}</b><a class="btn sm" target="_blank" rel="noopener" href="${esc(medRecibo(p, g))}">Recibo</a>${admin() ? `<button type="button" class="link" data-mqp="${g.id}" title="Quitar este pago" style="text-decoration:none;font-size:18px;color:var(--muted)">×</button>` : ''}</span></div>`).join('') || '<div><small>Sin pagos todavía</small></div>'}</div>
+              <div class="saldo"><span>Cobrado</span><b>${fmt(c.cobrado)}</b></div>
+              ${cancelado ? '' : conceptos.length ? `<h2 style="font-size:13px;margin:14px 0 8px">Registrar un pago</h2>
+              <div class="fields">
+                <div class="field full"><label>Qué paga</label><select class="input" id="mdPC">${opts(conceptos.map(x => [x, MED_CONC[x]]), concDef)}</select></div>
+                <div class="field"><label>Monto</label><input class="input" id="mdPM" type="text" inputmode="decimal" autocomplete="off" value="${debe[concDef] || ''}"></div>
+                <div class="field"><label>Forma de pago</label><select class="input" id="mdPF">${opts(MED_MET, 'efectivo')}</select></div>
+                <div class="field full"><label>Referencia (opcional)</label><input class="input" id="mdPR" maxlength="60" placeholder="Folio, banco…"></div>
+              </div><button type="button" class="btn gold sm" id="mdPago">Registrar pago</button>
+              <p class="note" style="margin:8px 0 0">Lo que el cliente paga con Mercado Pago desde su liga entra solo: no hay que registrarlo.</p>` : `<p class="note" style="margin:10px 0 0">${sinCobro}</p>`}</div>
+            <div class="box" style="padding:14px 16px;margin-bottom:12px"><h2 style="font-size:14px">Contrato</h2>
+              ${c.definitivo ? `<div style="margin:-4px 0 10px">${kEstado}</div>
+              <div class="field"><label>Domicilio donde se instala</label><input class="input" id="mdKD" maxlength="240" value="${esc(k.domicilio || '')}" placeholder="Calle, número, colonia, municipio"></div>
+              <div class="field"><label>Qué se va a fabricar e instalar</label><textarea class="input" id="mdKT" rows="4" maxlength="1500">${esc(k.trabajo || trabajoDef)}</textarea></div>
+              <div class="field"><label>Tiempo de entrega</label><input class="input" id="mdKP" maxlength="80" value="${esc(k.plazo || '')}" placeholder="Ej. 30 días hábiles"></div>
+              <div class="cot-acc"><button type="button" class="btn gold sm" id="mdKListo">${k.listo ? 'Guardar cambios' : 'Guardar y dejarlo listo para el cliente'}</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(medContrato(p))}">Ver o imprimir</a></div>
+              <p class="note" style="margin:8px 0 0">Ya listo, el cliente lo lee y lo acepta desde su liga, o se imprime para firmarlo a mano. El precio, los pagos y el nombre salen de este proyecto${admin() ? '; los datos del negocio, de la pestaña «Datos del contrato»' : ''}. Si después cambia algo del precio o del texto, se le vuelve a pedir que lo acepte.</p>`
+              : '<p class="note" style="margin:-4px 0 0">El contrato se prepara cuando ya está el precio final, después de la visita.</p>'}</div>
+            <div class="cot-acc"><button type="button" class="btn sm ${cancelado ? '' : 'danger'}" id="mdCancela">${cancelado ? 'Reactivar el proyecto' : 'Cancelar el proyecto'}</button>${admin() && !(p.pagos || []).length ? '<button type="button" class="btn sm danger" id="mdBorra">Eliminar</button>' : ''}</div>
+          </div>
+        </div>`;
+      $('#mdEdit').onclick = () => medForm(p);
+      $('#mdUrl').onclick = e => e.target.select();
+      $('#mdCop').onclick = () => copiar(url, 'Liga copiada: pégala en el chat del cliente');
+      $('#mdMsg').onclick = () => copiar(msg, 'Mensaje copiado: pégalo en WhatsApp');
+      $$('#mdDesc button').forEach(b => b.onclick = () => $$('#mdDesc button').forEach(x => x.classList.toggle('on', x === b)));
+      $('#mdCuentas').onclick = () => {
+        const est = num($('#mdEst').value), pre = num($('#mdPre').value);
+        if (!(est > 0)) return toast('Escribe el precio estimado');
+        hacer({ accion: 'editar', estimado: est, visita: num($('#mdVis').value), precio: pre, iva: !!$('#mdIva').value, descVisita: ($('#mdDesc button.on') || {}).dataset ? $('#mdDesc button.on').dataset.v : 'inicial' },
+          pre > 0 && !(p.precio > 0) ? 'Precio final guardado: el cliente ya ve su pago inicial en la liga' : 'Cuentas guardadas', ['mdEst', 'mdVis', 'mdPre', 'mdIva', 'mdPC', 'mdPM']);
+      };
+      $$('[data-met]').forEach(b => b.onclick = () => {
+        const n = MED_ET.findIndex(e => e[0] === b.dataset.met); if (n === iEt) return;
+        if (n < iEt && !confirm('¿Regresar el proyecto a «' + MED_ET[n][1] + '»? El cliente lo verá así en su liga.')) return;
+        hacer({ accion: 'etapa', etapa: b.dataset.met }, 'Etapa: ' + MED_ET[n][1]);
+      });
+      $('#mdFechas').onclick = () => hacer({ accion: 'editar', fechaVisita: $('#mdFV').value, fechaEntrega: $('#mdFE').value, notaCliente: $('#mdNota').value }, 'Fechas y nota guardadas', ['mdFV', 'mdFE', 'mdNota']);
+      if ($('#mdPC')) {
+        $('#mdPC').onchange = () => { $('#mdPM').value = debe[$('#mdPC').value] || ''; };
+        $('#mdPago').onclick = async () => {
+          const monto = num($('#mdPM').value), conc = $('#mdPC').value, met = $('#mdPF').value;
+          if (!(monto > 0)) return toast('Escribe el monto del pago');
+          if (!confirm('¿Registrar ' + fmt(monto) + ' de ' + MED_CONC[conc] + ' en ' + MED_MET_N[met] + '?')) return;
+          const b = $('#mdPago'); b.disabled = true;
+          if (!await hacer({ accion: 'pago', concepto: conc, monto, metodo: met, ref: $('#mdPR').value }, 'Pago registrado: ya tiene su recibo', ['mdPC', 'mdPM', 'mdPF', 'mdPR']) && $('#mdPago')) $('#mdPago').disabled = false;
+        };
+      }
+      $$('[data-mqp]').forEach(b => b.onclick = () => { const g = (p.pagos || []).find(x => x.id === b.dataset.mqp); if (g && confirm('¿Quitar el pago de ' + fmt(g.monto) + ' (' + (MED_CONC[g.concepto] || g.concepto) + ')? Su recibo deja de existir.')) hacer({ accion: 'quitarPago', pagoId: g.id }, 'Pago quitado', ['mdPC', 'mdPM']); });
+      if ($('#mdKListo')) $('#mdKListo').onclick = () => hacer({ accion: 'contrato', domicilio: $('#mdKD').value, trabajo: $('#mdKT').value, plazo: $('#mdKP').value, listo: true }, 'Contrato listo: el cliente ya lo ve en su liga', ['mdKD', 'mdKT', 'mdKP']);
+      $('#mdCancela').onclick = () => { if (cancelado ? confirm('¿Reactivar este proyecto?') : confirm('¿Cancelar este proyecto? El cliente verá en su liga que fue cancelado. Los pagos y recibos se conservan.')) hacer({ accion: 'estado', estado: cancelado ? 'activo' : 'cancelado' }, cancelado ? 'Proyecto reactivado' : 'Proyecto cancelado'); };
+      if ($('#mdBorra')) $('#mdBorra').onclick = () => { if (confirm('¿Eliminar este proyecto? Su liga dejará de abrir. No se puede deshacer.')) hacer({ accion: 'eliminar' }); };
+    };
+    pintar();
+  }
+
   function render() {
     if (!S.yo) { grabCancelar(); return vistaLogin(); }
     const r = ruta();
@@ -2454,7 +2776,7 @@
     if (r !== 'whatsapp') { waStop(); grabCancelar(); }
     // El admin de atención solo entra a Muebles, Leads, WhatsApp y Mi cuenta.
     if (sup() && !SOLO_SUP.includes(r)) { location.replace('#/muebles'); return; }
-    const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: puede('vendCupones') ? vistaCupones : vistaHoy, cotizar: sup() ? vistaHoy : vistaCotizar, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
+    const vistas = { hoy: vistaHoy, muebles: vistaMuebles, vendido: vistaVendido, ventas: vistaVentas, sinpago: vistaSinPago, leads: vistaLeads, whatsapp: vistaWhatsApp, vendedores: admin() ? vistaVendedores : vistaHoy, cupones: puede('vendCupones') ? vistaCupones : vistaHoy, cotizar: sup() ? vistaHoy : vistaCotizar, medida: sup() ? vistaHoy : vistaMedida, bitacora: admin() ? vistaBitacora : vistaHoy, ajustes: admin() ? vistaAjustes : vistaCuenta, tutoriales: vistaTutoriales, cuenta: vistaCuenta };
     // La primera vez que se entra a WhatsApp, cargar en segundo plano y re-pintar
     if (r === 'whatsapp' && !S.wa._cargado) { S.wa._cargado = true; waCargarChats().then(() => { if (ruta() === 'whatsapp') vistaWhatsApp(); }); waSync(); }
     (vistas[r] || vistaHoy)();
@@ -2491,7 +2813,7 @@
       if (Date.now() - ultimaCarga > 20000) { try { await cargar(); } catch (e) { return; } }
       revisar();
       const escribiendo = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-      if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales' && ruta() !== 'cotizar' && !waOcupado()) render();
+      if (!$('#modal') && !escribiendo && ruta() !== 'tutoriales' && ruta() !== 'cotizar' && ruta() !== 'medida' && !waOcupado()) render();
     }, 30000);
   })();
 })();

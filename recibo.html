@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Recibo de pago · Cardian Muebles</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
+<style>
+  /* Recibo de un pago de un proyecto a la medida (visita, pago inicial o pago final). Se guarda como PDF desde «Guardar PDF». */
+  :root{--ink:#0d0c0a;--gold-deep:#7f6020;--muted:#6f685c;--line:#dcd5c8;--ok:#2e7d4f;--bg:#f6f3ee}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:"Poppins","Segoe UI",sans-serif;color:#17140f;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .wrap{max-width:460px;margin:24px auto;padding:0 14px}
+  .recibo{background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.12);overflow:hidden}
+  .head{background:var(--ink);color:#f3eadb;padding:22px 22px 18px;text-align:center}
+  .head img{height:58px;display:block;margin:0 auto 8px}
+  .head small{display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#a79d8a}
+  .body{padding:18px 22px 22px;font-size:13.5px}
+  .folio{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+  .folio b{font-size:19px;letter-spacing:.03em;white-space:nowrap}
+  .folio span{color:var(--muted);font-size:12px;text-align:right}
+  .monto{background:var(--bg);border-radius:10px;padding:16px 16px 14px;text-align:center}
+  .monto small{display:block;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .monto b{display:block;font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums}
+  .monto span{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.4}
+  .sec{border-top:1px dashed var(--line);padding:12px 0}
+  .sec:first-of-type{border-top:0}
+  .sec h3{margin:0 0 6px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .sec small{display:block;color:var(--muted);font-size:12px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pagado{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:600;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;background:#e1f1e7;color:var(--ok)}
+  .saldo{background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:8px;display:flex;justify-content:space-between;align-items:center}
+  .saldo b{font-size:16px}
+  .foot{text-align:center;color:var(--muted);font-size:12px;padding:14px 22px 20px;border-top:1px dashed var(--line);line-height:1.5}
+  .acts{display:flex;gap:10px;justify-content:center;margin:16px 0 30px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--ink);border-radius:999px;padding:11px 20px;font-size:13px;font-weight:500;text-decoration:none;color:var(--ink);background:#fff;cursor:pointer;font-family:inherit}
+  .btn.wa{background:#25d366;border-color:#25d366;color:#fff}
+  .btn.ink{background:var(--ink);color:#f3eadb}
+  .err{text-align:center;padding:60px 20px;color:var(--muted)}
+  @media print{body{background:#fff}.wrap{max-width:none;margin:0;padding:0}.recibo{box-shadow:none;border-radius:0}.acts{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="t"><div class="err">Cargando el recibo…</div></div>
+<script>
+(async function () {
+  const q = new URLSearchParams(location.search), f = q.get('f') || '', k = q.get('k') || '', p = q.get('p') || '';
+  const el = document.getElementById('t');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-MX');
+  const fecha = s => new Date(s).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' });
+  if (!f || !k || !p) { el.innerHTML = '<div class="err">A esta liga le falta información. Pide que te manden el recibo de nuevo.</div>'; return; }
+  let d;
+  try {
+    const r = await fetch('/api/medida?doc=recibo&f=' + encodeURIComponent(f) + '&k=' + encodeURIComponent(k) + '&p=' + encodeURIComponent(p)); d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'No se pudo abrir el recibo');
+  } catch (e) { el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  const g = d.recibo, c = d.cuentas;
+  const enlace = location.origin + '/recibo?f=' + encodeURIComponent(f) + '&k=' + encodeURIComponent(k) + '&p=' + encodeURIComponent(p);
+  document.title = 'Recibo ' + g.numero + ' · Cardian Muebles';
+  // Cómo va la cuenta del proyecto al día de hoy (no al día del recibo).
+  const cuenta = c.definitivo
+    ? `<div class="row"><span>Total del proyecto${c.iva ? ' (con IVA)' : ''}</span><span class="num">${fmt(c.total)}</span></div><div class="row"><span>Pagado a la fecha</span><span class="num">${fmt(c.total - c.saldo)}</span></div><div class="saldo"><span>${c.saldo > 0 ? 'Saldo por pagar' : 'Proyecto pagado'}</span><b class="num">${c.saldo > 0 ? fmt(c.saldo) : '✓'}</b></div>`
+    : `<div class="row"><span>Precio estimado</span><span class="num">${fmt(d.estimado)}</span></div><small>El precio final se confirma después de la visita. Lo pagado por la visita se descuenta del pedido.</small>`;
+  const waTxt = `Hola ${String(g.cliente).split(' ')[0]}, te comparto tu recibo ${g.numero} de Cardian Muebles por ${fmt(g.monto)} (${g.conceptoN}): ${enlace}`;
+  el.innerHTML = `
+  <div class="recibo">
+    <div class="head"><img src="/img/logo.png" alt="Cardian Muebles"><small>Recibo de pago</small></div>
+    <div class="body">
+      <div class="folio"><b>${esc(g.numero)}</b><span>${esc(fecha(g.cuando))}</span></div>
+      <div class="monto"><small>Recibimos</small><b>${fmt(g.monto)}</b><span>(${esc(g.letras)})</span></div>
+      <div class="sec" style="border-top:0;padding-top:16px"><h3>Recibimos de</h3><div>${esc(g.cliente)}</div>${g.tel ? `<small>WhatsApp ${esc(g.tel)}</small>` : ''}</div>
+      <div class="sec"><h3>Por concepto de</h3><div>${esc(g.conceptoN)}</div><small>Proyecto ${esc(d.folio)} · ${esc(d.tipoN)} a la medida${d.modelo ? ' · ' + esc(d.modelo) : ''}</small></div>
+      <div class="sec"><h3>Forma de pago</h3><div>${esc(g.metodoN)}${g.ref ? ' · ' + esc(g.ref) : ''}</div><small>${g.metodo === 'mercado-pago' ? 'Pago en línea confirmado por Mercado Pago' : 'Recibió: ' + esc(g.quien || 'Cardian Muebles')}</small><div style="margin-top:8px"><span class="pagado">Pagado</span></div></div>
+      <div class="sec"><h3>Tu proyecto</h3>${cuenta}</div>
+    </div>
+    <div class="foot">Este recibo ampara únicamente el pago indicado. No es un comprobante fiscal.${c.iva ? '' : ' *Precios sin IVA.'}<br>Cardian Muebles · WhatsApp 33 4766 2784 · cardianmuebles.com</div>
+  </div>
+  <div class="acts">
+    <button class="btn ink" onclick="print()">Guardar PDF</button>
+    ${g.tel ? `<a class="btn wa" href="https://wa.me/52${esc(g.tel)}?text=${encodeURIComponent(waTxt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>` : ''}
+    <button class="btn" id="cp">Copiar enlace</button>
+    <a class="btn" href="/mi-proyecto?f=${encodeURIComponent(f)}&k=${encodeURIComponent(k)}">Ver el proyecto</a>
+  </div>`;
+  document.getElementById('cp').onclick = () => navigator.clipboard.writeText(enlace).then(() => { document.getElementById('cp').textContent = 'Enlace copiado'; });
+  if (q.get('imprimir')) setTimeout(() => print(), 700);
+})();
+</script>
+</body>
+</html>

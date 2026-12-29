@@ -1,6 +1,9 @@
 User-agent: *
 Disallow: /sistema
 Disallow: /ticket
+Disallow: /mi-proyecto
+Disallow: /recibo
+Disallow: /contrato
 Disallow: /api/
 Disallow: /checkout
 Disallow: /carrito

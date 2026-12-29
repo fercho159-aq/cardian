@@ -44,6 +44,21 @@ async function crearPreferencia(v, req, opts) {
   };
   return api('/checkout/preferences', { method: 'POST', body: JSON.stringify(body) });
 }
+// Cobro de un proyecto a la medida (visita, pago inicial o pago final). Al terminar, el cliente regresa a su liga del proyecto.
+// El concepto viaja en metadata para que el pago caiga donde debe (ver _lib/medida.js → aplicarPagoMP).
+async function crearPreferenciaMedida(p, concepto, titulo, monto, req) {
+  const base = origen(req), k = M.llaveTicket(p.folio);
+  const volver = e => `${base}/mi-proyecto?f=${p.folio}&k=${k}&mp=${e}`;
+  const body = {
+    items: [{ id: p.folio + '-' + concepto, title: titulo, quantity: 1, unit_price: monto, currency_id: 'MXN' }],
+    external_reference: p.folio, statement_descriptor: 'CARDIAN MUEBLES',
+    payer: { name: p.cliente.nombre, phone: p.cliente.tel ? { area_code: '52', number: p.cliente.tel } : undefined },
+    back_urls: { success: volver('ok'), pending: volver('pendiente'), failure: volver('error') },
+    auto_return: 'approved', notification_url: base.startsWith('https') ? `${base}/api/mp-webhook` : undefined,
+    payment_methods: { installments: 12 }, metadata: { folio: p.folio, concepto }
+  };
+  return api('/checkout/preferences', { method: 'POST', body: JSON.stringify(body) });
+}
 async function pago(idPago) { return api('/v1/payments/' + idPago); }
 // Pagos de los últimos N días en la cuenta de Mercado Pago.
 async function pagosRecientes(dias = 30) {
@@ -57,6 +72,8 @@ async function aplicarPago(p) {
   if (!p || p.status !== 'approved') return null;
   const folio = p.external_reference || (p.metadata && p.metadata.folio);
   if (!folio) return null;
+  // Los folios AM-… son proyectos a la medida (cocinas y clósets): sus pagos se guardan aparte de las ventas.
+  if (/^AM-\d+$/.test(folio)) return require('./medida').aplicarPagoMP(p);
   let afectada = null, nuevo = false;
   await store.actualizar('ventas', lista => {
     const v = lista.find(x => x.folio === folio); if (!v) return;
@@ -89,4 +106,4 @@ function firmaValida(req, dataId) {
   return h.length === v1.length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(v1));
 }
 
-module.exports = { configurado, crearPreferencia, pago, pagosRecientes, aplicarPago, firmaValida };
+module.exports = { configurado, crearPreferencia, crearPreferenciaMedida, pago, pagosRecientes, aplicarPago, firmaValida };
