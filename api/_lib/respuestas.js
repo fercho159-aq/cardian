@@ -4,6 +4,9 @@
 const WA = '33 4766 2784';
 const CAT_SALAS = { nombre: 'Catálogo Salas - Cardian Muebles.pdf', tipo: 'application/pdf', url: '/pdf/catalogo-salas-cardian-muebles.pdf' };
 const CAT_COMEDORES = { nombre: 'Catálogo Comedores - Cardian Muebles.pdf', tipo: 'application/pdf', url: '/pdf/catalogo-comedores-cardian-muebles.pdf' };
+// A la medida (cocinas y clósets): catálogos sin precios ni ubicaciones; cada modelo va con su número.
+const CAT_COCINAS = { nombre: 'Catálogo Cocinas - Cardian Muebles.pdf', tipo: 'application/pdf', url: '/pdf/catalogo-cocinas-cardian-muebles.pdf' };
+const CAT_CLOSETS = { nombre: 'Catálogo Clósets - Cardian Muebles.pdf', tipo: 'application/pdf', url: '/pdf/catalogo-closets-cardian-muebles.pdf' };
 
 // Las que vienen listas la primera vez. Siguen las reglas del dueño: precios sin IVA, «a meses según tu tarjeta»,
 // garantía de 6 meses, sin dirección de la fábrica (se recoge en bodega, coordinado por WhatsApp).
@@ -25,6 +28,9 @@ const INICIALES = [
 // Ubicación: Julio autorizó compartir la ficha de Google Maps (8 dic 2026); el texto no menciona la ciudad.
 const AGREGADAS = [
   { id: 'r-ubicacion', atajo: 'ubicacion', titulo: 'Ubicación (Google Maps)', texto: '📍 Esta es nuestra ubicación en Google Maps:\nhttps://maps.app.goo.gl/N1pVyLNpse7udbEt5\n\nSi vas a recoger tu mueble en bodega, avísame antes por aquí para agendar el día y la hora, y tenerlo listo. 😊' },
+  // Catálogos de a la medida (29 dic 2026). No llevan precios ni ciudades: solo «fabricación e instalación».
+  { id: 'r-cocinas', atajo: 'cocinas', titulo: 'Catálogo de cocinas', texto: 'Te comparto nuestro catálogo de cocinas integrales a la medida 🍳 Las fabricamos e instalamos con las medidas de tu espacio, en el color y los acabados que elijas.\n\nDime qué número de cocina te gustó y cuánto mide aproximadamente tu pared (si puedes, mándame una foto del espacio) y te paso una cotización estimada, sin costo.', adjunto: CAT_COCINAS },
+  { id: 'r-closets', atajo: 'closets', titulo: 'Catálogo de clósets', texto: 'Te comparto nuestro catálogo de clósets a la medida 🚪 Los fabricamos e instalamos con las medidas de tu espacio, con la distribución y el color que elijas.\n\nDime qué número de clóset te gustó y cuánto mide aproximadamente tu pared (si puedes, mándame una foto del espacio) y te paso una cotización estimada, sin costo.', adjunto: CAT_CLOSETS },
 ];
 const completar = r => ({ alcance: 'equipo', dueno: null, creadoPor: 'Sistema', creado: new Date().toISOString(), adjunto: null, ...r });
 
@@ -52,4 +58,4 @@ function normalizar(b) {
   return { titulo, texto, atajo, adjunto };
 }
 
-module.exports = { iniciales, AGREGADAS, completar, visible, puedeCambiar, veEquipo, normalizar, CAT_SALAS, CAT_COMEDORES, WA };
+module.exports = { iniciales, AGREGADAS, completar, visible, puedeCambiar, veEquipo, normalizar, CAT_SALAS, CAT_COMEDORES, CAT_COCINAS, CAT_CLOSETS, WA };

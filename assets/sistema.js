@@ -2078,7 +2078,7 @@
     }
     return (await api('/api/adjuntos', { accion: 'cerrar', id: ini.id, partes: n })).adjunto;
   }
-  const CATS_PDF = [['/pdf/catalogo-salas-cardian-muebles.pdf', 'Catálogo de salas (PDF)', 'Catálogo Salas - Cardian Muebles.pdf'], ['/pdf/catalogo-comedores-cardian-muebles.pdf', 'Catálogo de comedores (PDF)', 'Catálogo Comedores - Cardian Muebles.pdf']];
+  const CATS_PDF = [['/pdf/catalogo-salas-cardian-muebles.pdf', 'Catálogo de salas (PDF)', 'Catálogo Salas - Cardian Muebles.pdf'], ['/pdf/catalogo-comedores-cardian-muebles.pdf', 'Catálogo de comedores (PDF)', 'Catálogo Comedores - Cardian Muebles.pdf'], ['/pdf/catalogo-cocinas-cardian-muebles.pdf', 'Catálogo de cocinas a la medida (PDF)', 'Catálogo Cocinas - Cardian Muebles.pdf'], ['/pdf/catalogo-closets-cardian-muebles.pdf', 'Catálogo de clósets a la medida (PDF)', 'Catálogo Clósets - Cardian Muebles.pdf']];
   function formRespuesta(r) {
     const equipo = veTodo();
     let adj = r && r.adjunto ? { ...r.adjunto } : null;
