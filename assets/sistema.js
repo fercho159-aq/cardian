@@ -2465,8 +2465,9 @@
   const medRecibo = (p, g) => '/recibo?f=' + p.folio + '&k=' + p.k + '&p=' + g.id;
   // «previa=1»: con la sesión del sistema el contrato se ve antes de compartirlo (aun sin precio final).
   const medContrato = p => '/contrato?f=' + p.folio + '&k=' + p.k + '&previa=1';
-  // Quien va a la visita entra con un código de 6 letras y números (no es la liga del cliente). La liga ya lo trae puesto.
-  const medVisita = p => location.origin + '/visita?cod=' + p.cv;
+  // Quien va a la visita entra con un código de 6 letras y números (no es la liga del cliente).
+  // La liga es la misma para todas las visitas y nunca lleva el código: siempre se escribe.
+  const medVisita = () => location.origin + '/visita';
   const medCodigo = p => (p.cv || '').slice(0, 3) + '-' + (p.cv || '').slice(3);
   // Cómo se acordó con el cliente que paga lo que sigue. «linea» es el botón de Mercado Pago de su liga.
   const MED_FORMA = [['linea', 'Mercado Pago (en línea)'], ['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['cualquiera', 'Mercado Pago o efectivo']];
@@ -2480,7 +2481,7 @@
     if (p.fechaVisita) { const hora = p.fechaVisita.length > 10, d = new Date(hora ? p.fechaVisita : p.fechaVisita + 'T12:00:00'); if (!isNaN(d)) cuando = d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }) + (hora ? ', ' + d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : ''); }
     const cobro = !c.visita ? '' : c.faltaVisita <= 0 ? 'La visita ya está pagada' : f === 'efectivo' || f === 'cualquiera' ? 'Cobrar la visita: ' + fmt(c.faltaVisita) + ' en efectivo' : '';
     const lineas = ['Cliente: ' + p.cliente.nombre + (p.cliente.tel ? ' · ' + p.cliente.tel : ''), cuando ? 'Día y hora: ' + cuando : '', l.direccion ? 'Dirección: ' + l.direccion : '', l.maps ? 'Ubicación: ' + l.maps : '', l.referencias ? 'Referencias: ' + l.referencias : '', cobro].filter(Boolean).map(x => '• ' + x).join('\n');
-    return `Hola${n ? ' ' + n : ''}, te paso la visita para tomar medidas (${(MED_TIPO[p.tipo] || 'Proyecto').toLowerCase()} a la medida, ${p.folio}):\n\n${lineas}\n\nEn esta liga ves los datos y, al terminar, llenas ahí mismo las medidas, tus notas y las fotos del espacio:\n${medVisita(p)}\n\nSi te pide código, es ${medCodigo(p)}`;
+    return `Hola${n ? ' ' + n : ''}, te paso la visita para tomar medidas (${(MED_TIPO[p.tipo] || 'Proyecto').toLowerCase()} a la medida, ${p.folio}):\n\n${lineas}\n\nEntra a esta liga y escribe el código de la visita. Ahí ves el mapa y, al terminar, llenas las medidas, tus notas y las fotos del espacio:\n${medVisita(p)}\n\nCódigo de la visita: ${medCodigo(p)}`;
   }
   const medDe = folio => (MED.lista || []).find(x => x.folio === folio);
   const medPon = p => { MED.lista = [p, ...(MED.lista || []).filter(x => x.folio !== p.folio)].sort((a, b) => b.creado.localeCompare(a.creado)); return p; };
@@ -2599,6 +2600,7 @@
           <div class="field full"><label>Domicilio del negocio</label><input class="input" id="mdtDom" maxlength="240" value="${esc(d.domicilio || '')}"></div>
           <div class="field"><label>Quién firma por el negocio</label><input class="input" id="mdtRep" maxlength="80" value="${esc(d.representante || '')}"></div>
           <div class="field"><label>Lugar de firma y de aclaraciones</label><input class="input" id="mdtLugar" maxlength="80" value="${esc(d.lugar || '')}" placeholder="Ciudad y estado"></div>
+          <div class="field full"><label>Tiempo de entrega habitual (con este se llena cada contrato; se puede cambiar en cada proyecto)</label><input class="input" id="mdtPlazo" maxlength="80" value="${esc(d.plazo || '')}" placeholder="Ej. 30 días hábiles"></div>
           <div class="field full"><label>Cláusula de cancelación (en blanco se usa la estándar)</label><textarea class="input" id="mdtCanc" rows="4" maxlength="900" placeholder="Estándar: la visita no se reembolsa una vez hecha; iniciada la fabricación, el pago inicial se aplica a los materiales y al trabajo ya realizados.">${esc(d.cancelacion || '')}</textarea></div>
         </div><button type="button" class="btn gold sm" id="mdtGuardar">Guardar datos</button></div>`;
     }
@@ -2619,7 +2621,7 @@
       $('#mhCierra').onclick = () => { MED.hecho = null; vistaMedida(); };
     }
     if ($('#mdtGuardar')) $('#mdtGuardar').onclick = async () => {
-      try { MED.datos = (await api('/api/medida', { accion: 'datos', razon: $('#mdtRazon').value, rfc: $('#mdtRfc').value, domicilio: $('#mdtDom').value, representante: $('#mdtRep').value, lugar: $('#mdtLugar').value, cancelacion: $('#mdtCanc').value })).datos; toast('Datos del contrato guardados'); }
+      try { MED.datos = (await api('/api/medida', { accion: 'datos', razon: $('#mdtRazon').value, rfc: $('#mdtRfc').value, domicilio: $('#mdtDom').value, representante: $('#mdtRep').value, lugar: $('#mdtLugar').value, plazo: $('#mdtPlazo').value, cancelacion: $('#mdtCanc').value })).datos; toast('Datos del contrato guardados'); }
       catch (e) { toast(e.message); }
     };
   }
@@ -2753,7 +2755,11 @@
       const conceptos = [...(c.faltaVisita > 0 ? ['visita'] : []), ...(c.faltaInicial > 0 ? ['inicial'] : []), ...(c.definitivo && c.saldo > 0 ? ['final'] : [])];
       const sinCobro = c.definitivo ? 'Este proyecto ya está pagado completo.' : c.visita ? 'La visita ya está pagada. Para registrar el pago inicial, primero guarda el precio final en «Cuentas».' : 'La visita es sin costo. Para registrar pagos, primero guarda el precio final en «Cuentas».';
       const concDef = c.sigue || conceptos[0] || 'visita';
-      const trabajoDef = [(MED_TIPO[p.tipo] || 'Proyecto') + ' a la medida', p.modelo, p.descripcion, p.medida ? 'Medida aproximada: ' + p.medida : ''].filter(Boolean).join('. ') + '.';
+      // El contrato viene llenado con lo que ya hay en el proyecto: cliente, ubicación, modelo y lo que subió quien fue a medir.
+      const au = p.auto || {}, tm = p.toma || {};
+      const kAuto = { nombre: p.cliente.nombre, domicilio: au.domicilio || medLugar(p).direccion || '', trabajo: au.trabajo || '', plazo: (MED.datos || {}).plazo || '' };
+      const kNuevo = !k.trabajo && !k.domicilio && !k.plazo; // todavía no se ha guardado nada del contrato
+      const kViejo = !kNuevo && !!tm.cuando && !!k.editado && tm.cuando > k.editado && (k.trabajo || '') !== kAuto.trabajo; // subieron datos de la visita después
       const kEstado = k.aceptado ? `<span class="badge pagado">Aceptado</span> <span class="note">por ${esc(k.aceptado.nombre)} · ${fecha(k.aceptado.cuando)}</span>` : k.listo && c.definitivo ? '<span class="badge pendiente">Listo · falta que el cliente lo acepte</span>' : k.trabajo || k.domicilio || k.plazo ? '<span class="badge origen">Borrador · el cliente todavía no lo ve</span>' : '<span class="badge origen">Sin preparar</span>';
       $('#md').innerHTML = `
         <div class="two">
@@ -2776,11 +2782,11 @@
                 <div class="field"><label>Quién va a la visita</label><input class="input" id="mdLQ" maxlength="60" value="${esc(l.quien || '')}" placeholder="Nombre"></div>
               </div>
               <div class="cot-acc"><button type="button" class="btn gold sm" id="mdLugar">Guardar ubicación</button>${l.maps ? `<a class="btn sm" target="_blank" rel="noopener noreferrer" href="${esc(l.maps)}">Abrir el mapa</a>` : ''}</div>
-              <h2 style="font-size:13px;margin:16px 0 0">Para quien va a medir: código y liga</h2>
+              <h2 style="font-size:13px;margin:16px 0 0">Para quien va a medir: liga y código</h2>
               <div class="med-cod"><span>Código de la visita</span><b>${esc(medCodigo(p))}</b><button type="button" class="btn sm" id="mdVCod">Copiar código</button></div>
               <div class="cot-url"><input class="input" id="mdVUrl" readonly value="${esc(vUrl)}"><button type="button" class="btn gold sm" id="mdVCop">Copiar liga</button></div>
               <div class="cot-acc"><a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(vMsg)}">Enviar por WhatsApp</a><button type="button" class="btn sm" id="mdVMsg">Copiar mensaje</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(vUrl)}">Ver como la ve quien mide</a></div>
-              <p class="note" style="margin:8px 0 0">Quien va a medir toca la liga (ya trae el código) o entra a <b>${esc(location.host)}/visita</b> y escribe el código. Ahí ve el mapa, marca que ya llegó y llena medidas, notas y fotos. <button type="button" class="link" id="mdVNuevo" style="font-size:12.5px">Cambiar el código</button></p>
+              <p class="note" style="margin:8px 0 0">Quien va a medir abre la liga y <b>escribe el código: sin el código no entra</b>. Ahí ve el mapa, marca que ya llegó y llena medidas, notas y fotos. La liga es la misma para todas las visitas; lo que cambia es el código. <button type="button" class="link" id="mdVNuevo" style="font-size:12.5px">Cambiar el código</button></p>
               ${!l.direccion && !l.maps ? `<p class="note" style="margin:8px 0 0;color:var(--warn)"><b>Falta la ubicación.</b> ${p.etapa === 'visita' ? 'La visita ya está agendada: pega' : 'Pega'} arriba la liga de Google Maps que te mande el cliente y guárdala antes de mandar el código.</p>` : l.maps && l.lat == null && !l.direccion ? '<p class="note" style="margin:8px 0 0">De esta liga no salió el punto exacto: quien va a medir verá el botón para abrir el mapa. Si escribes también la dirección, el mapa le sale dentro de su página.</p>' : ''}
               <h2 style="font-size:13px;margin:16px 0 6px;display:flex;justify-content:space-between;gap:10px;align-items:center">Lo que se llenó en la visita <button type="button" class="link" id="mdVRef" style="font-size:12.5px;font-weight:400">↻ Actualizar</button></h2>
               <p class="note" style="margin:0 0 8px">${t.llego ? `<span class="badge pagado">Ya llegó con el cliente</span> ${fecha(t.llego)} · <button type="button" class="link" id="mdVLlego" data-v="" style="font-size:12.5px">Desmarcar</button>` : '<button type="button" class="link" id="mdVLlego" data-v="1" style="font-size:12.5px">Marcar que ya llegó con el cliente</button>'}</p>
@@ -2836,10 +2842,11 @@
               <p class="note" style="margin:8px 0 0">Aquí solo se lleva el control: anota quién recibió el dinero (ese nombre sale en el recibo del cliente) y de dónde vino. Lo que el cliente paga con Mercado Pago desde su liga entra solo: no hay que registrarlo.</p>` : `<p class="note" style="margin:10px 0 0">${sinCobro}</p>`}</div>
             <div class="box" style="padding:14px 16px;margin-bottom:12px"><h2 style="font-size:14px">Contrato</h2>
               <div style="margin:-4px 0 10px">${kEstado}${k.clausulas && k.clausulas.length ? ' <span class="badge origen">Texto editado</span>' : ''}</div>
+              <p class="note" style="margin:0 0 10px${kViejo ? ';color:var(--warn)' : ''}">${kViejo ? '<b>Quien fue a medir subió datos después de que se escribió este contrato.</b> ' : kNuevo ? 'Ya viene lleno con los datos del proyecto, la ubicación y lo que se subió en la visita. Revísalo y corrige lo que haga falta. ' : 'Puedes corregir cualquier dato. '}<button type="button" class="link" id="mdKAuto" style="font-size:12.5px">${kNuevo ? 'Volver a llenarlo solo' : 'Llenarlo otra vez con los datos del proyecto y de la visita'}</button></p>
               <div class="field"><label>Nombre del cliente como va en el contrato</label><input class="input" id="mdKN" maxlength="80" value="${esc(k.nombre || p.cliente.nombre)}" placeholder="Nombre completo"></div>
-              <div class="field"><label>Domicilio donde se instala</label><input class="input" id="mdKD" maxlength="240" value="${esc(k.domicilio || l.direccion || '')}" placeholder="Calle, número, colonia, municipio"></div>
-              <div class="field"><label>Qué se va a fabricar e instalar</label><textarea class="input" id="mdKT" rows="4" maxlength="1500">${esc(k.trabajo || trabajoDef)}</textarea></div>
-              <div class="field"><label>Tiempo de entrega</label><input class="input" id="mdKP" maxlength="80" value="${esc(k.plazo || '')}" placeholder="Ej. 30 días hábiles"></div>
+              <div class="field"><label>Domicilio donde se instala</label><input class="input" id="mdKD" maxlength="240" value="${esc(k.domicilio || kAuto.domicilio)}" placeholder="Calle, número, colonia, municipio"></div>
+              <div class="field"><label>Qué se va a fabricar e instalar</label><textarea class="input" id="mdKT" rows="6" maxlength="3000">${esc(k.trabajo || kAuto.trabajo)}</textarea></div>
+              <div class="field"><label>Tiempo de entrega</label><input class="input" id="mdKP" maxlength="80" value="${esc(k.plazo || kAuto.plazo)}" placeholder="Ej. 30 días hábiles"></div>
               <div class="cot-acc"><button type="button" class="btn sm" id="mdKVer">Ver el contrato</button><button type="button" class="btn sm" id="mdKTexto">Editar el texto</button>${k.listo ? '<button type="button" class="btn gold sm" id="mdKListo">Guardar cambios</button>' : '<button type="button" class="btn sm" id="mdKBorr">Guardar borrador</button><button type="button" class="btn gold sm" id="mdKListo">Dejarlo listo para el cliente</button>'}</div>
               <p class="note" style="margin:8px 0 0">«Ver el contrato» lo abre ya con el nombre del cliente, el precio y los pagos de este proyecto, para revisarlo antes de compartirlo; con «Editar el texto» cambias las cláusulas. El cliente no lo ve hasta que lo dejes listo${c.definitivo ? '' : ' (para eso primero se guarda el precio final en «Cuentas»)'}; ya listo, lo lee y lo acepta desde su liga, o se imprime para firmarlo a mano. Si después cambia algo del precio o del texto, se le vuelve a pedir que lo acepte.${admin() ? ' Los datos del negocio salen de la pestaña «Datos del contrato».' : ''}${k.listo ? ' <button type="button" class="link" id="mdKOculta" style="font-size:12.5px">Quitarlo de la liga del cliente</button>' : ''}${k.aceptado ? ' <button type="button" class="link" id="mdKNoAc" style="font-size:12.5px">Quitar la aceptación</button>' : ''}</p></div>
             <div class="cot-acc"><button type="button" class="btn sm ${cancelado ? '' : 'danger'}" id="mdCancela">${cancelado ? 'Reactivar el proyecto' : 'Cancelar el proyecto'}</button>${admin() && !(p.pagos || []).length ? '<button type="button" class="btn sm danger" id="mdBorra">Eliminar</button>' : ''}</div>
@@ -2853,7 +2860,7 @@
       $('#mdVCop').onclick = () => copiar(vUrl, 'Liga de la visita copiada: mándasela a quien va a medir');
       $('#mdVMsg').onclick = () => copiar(vMsg, 'Mensaje copiado: pégalo en WhatsApp');
       $('#mdVCod').onclick = () => copiar(medCodigo(p), 'Código copiado');
-      $('#mdVNuevo').onclick = () => { if (confirm('¿Cambiar el código de la visita? El código y la liga anteriores dejan de abrir: hay que mandarle el nuevo a quien va a medir.')) hacer({ accion: 'codigoVisita' }, 'Código nuevo listo'); };
+      $('#mdVNuevo').onclick = () => { if (confirm('¿Cambiar el código de la visita? El código anterior deja de servir: hay que mandarle el nuevo a quien va a medir.')) hacer({ accion: 'codigoVisita' }, 'Código nuevo listo'); };
       // Marcar y desmarcar: todo queda en el historial y en la bitácora con el nombre de quien lo hizo.
       $('#mdVLlego').onclick = () => { const si = !!$('#mdVLlego').dataset.v; hacer({ accion: 'llego', llego: si }, si ? 'Marcado: ya llegó con el cliente' : 'Llegada desmarcada'); };
       if ($('#mdVBorra')) $('#mdVBorra').onclick = () => { if (confirm('¿Borrar las medidas, las notas y las fotos que se llenaron en esta visita? Queda anotado en la bitácora, pero lo borrado no se recupera.')) hacer({ accion: 'limpiarVisita' }, 'Datos de la visita borrados'); };
@@ -2903,6 +2910,15 @@
       const kCampos = ['mdKN', 'mdKD', 'mdKT', 'mdKP'];
       const kDatos = listo => ({ accion: 'contrato', nombre: $('#mdKN').value, domicilio: $('#mdKD').value, trabajo: $('#mdKT').value, plazo: $('#mdKP').value, listo });
       const kCambio = () => $('#mdKN').value.trim() !== (k.nombre || p.cliente.nombre) || $('#mdKD').value.trim() !== (k.domicilio || '') || $('#mdKT').value.trim() !== (k.trabajo || '') || $('#mdKP').value.trim() !== (k.plazo || '');
+      $('#mdKAuto').onclick = () => {
+        const campos = [['mdKN', kAuto.nombre], ['mdKD', kAuto.domicilio], ['mdKT', kAuto.trabajo], ['mdKP', kAuto.plazo]];
+        // Solo se reemplaza lo que el proyecto sí trae: un campo sin dato de origen (por ejemplo el tiempo de entrega) se queda como está.
+        const cambian = campos.filter(([id, v]) => v && $('#' + id).value.trim() !== v);
+        if (!cambian.length) return toast('Ya tiene los datos del proyecto y de la visita');
+        if (cambian.some(([id]) => $('#' + id).value.trim()) && !confirm('Se reemplaza lo que está escrito en el contrato por los datos del proyecto y de la visita. Lo puedes corregir antes de guardar.')) return;
+        cambian.forEach(([id, v]) => { $('#' + id).value = v; });
+        toast('Llenado con los datos del proyecto. Revísalo y guárdalo');
+      };
       $('#mdKVer').onclick = async () => {
         const w = window.open('', '_blank'); // se abre antes de guardar para que el navegador no la bloquee
         if (kCambio() && !await hacer(kDatos(!!k.listo), '', kCampos)) { if (w) w.close(); return; }

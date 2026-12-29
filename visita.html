@@ -68,13 +68,12 @@
 <body>
 <header class="top"><img src="/img/logo.png" alt="Cardian Muebles"><span>Visita de medidas</span></header>
 <main class="wrap" id="app"><div class="carga">Cargando la visita…</div></main>
-<footer class="pie">Cardian Muebles · Liga interna para quien va a la visita. No la compartas.</footer>
+<footer class="pie">Cardian Muebles · Página interna para quien va a la visita. No compartas tu código.</footer>
 <noscript><p style="text-align:center;padding:20px">Activa JavaScript en tu navegador para abrir la visita.</p></noscript>
 <script>
 (async function () {
   const app = document.getElementById('app');
-  const qs = new URLSearchParams(location.search);
-  let F = qs.get('f') || '', K = qs.get('k') || '';
+  let F = '', K = '';
   const limpia = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const WA_NEGOCIO = '3347662784';
   const $ = id => document.getElementById(id);
@@ -121,6 +120,10 @@
     return j;
   };
   // Sin liga: se entra con el código de 6 letras y números que da la vendedora.
+  const GUARDA = 'cardianVisitaCod';
+  const recuerda = c => { try { sessionStorage.setItem(GUARDA, c); } catch (e) {} };
+  const recordado = () => { try { return limpia(sessionStorage.getItem(GUARDA)); } catch (e) { return ''; } };
+  const olvida = () => { try { sessionStorage.removeItem(GUARDA); } catch (e) {} };
   const pideCodigo = (msg, puesto) => new Promise(listo => {
     app.innerHTML = '<p class="kicker">Cardian Muebles · A la medida</p><h1>Visita para tomar medidas</h1><p class="lead">Escribe el código de la visita que te mandaron.</p>' +
       '<div class="card"><div class="pad"><label for="cod" style="margin-top:0">Código de la visita</label><input type="text" id="cod" class="cod" maxlength="7" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABC-234">' +
@@ -132,16 +135,20 @@
     const ir = async () => {
       const c = limpia(i.value); if (c.length !== 6) return di('El código tiene 6 letras y números.');
       b.disabled = true; b.textContent = 'Entrando…'; di('');
-      try { const d = await traer('cod=' + c); history.replaceState(null, '', '/visita?cod=' + c); listo(d); }
+      try { const d = await traer('cod=' + c); recuerda(c); listo(d); }
       catch (e) { b.disabled = false; b.textContent = 'Entrar'; di(e.message); }
     };
     b.onclick = ir; i.addEventListener('keydown', e => { if (e.key === 'Enter') ir(); });
     i.focus();
   });
-  let D; const COD = limpia(qs.get('cod'));
-  if (F && K) { try { D = await traer('f=' + encodeURIComponent(F) + '&k=' + encodeURIComponent(K)); } catch (e) { return fallo(e.message); } }
-  else if (COD.length === 6) { try { D = await traer('cod=' + COD); } catch (e) { D = await pideCodigo(e.message, COD); } }
+  // La liga es la misma para todas las visitas y nunca lleva el código: siempre hay que escribirlo.
+  // Solo se recuerda en esta pestaña, para que al recargar a media visita no lo vuelva a pedir.
+  if (location.search) history.replaceState(null, '', '/visita');
+  let D; const COD = recordado();
+  if (COD.length === 6) { try { D = await traer('cod=' + COD); } catch (e) { olvida(); D = await pideCodigo(e.message, COD); } }
   else D = await pideCodigo('');
+  const pie = document.querySelector('.pie');
+  if (pie) { pie.insertAdjacentHTML('beforeend', '<br><button type="button" class="lk" id="salir" style="margin:8px 0 0">Salir y entrar con otro código</button>'); $('salir').onclick = () => { olvida(); location.replace('/visita'); }; }
   F = D.f; K = D.k;
   const BORR = 'cardianVisita:' + D.folio;
 

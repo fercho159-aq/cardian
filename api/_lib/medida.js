@@ -145,6 +145,17 @@ function huellaContrato(p) {
   const extra = {}; if (k.nombre) extra.nombre = k.nombre; if (k.clausulas && k.clausulas.length) extra.clausulas = k.clausulas;
   return crypto.createHash('sha256').update(JSON.stringify([p.cliente.nombre, p.tipo, p.precio, !!p.iva, p.descVisita, p.visita, k.domicilio, k.trabajo, k.plazo].concat(Object.keys(extra).length ? [extra] : []))).digest('base64url').slice(0, 16);
 }
+// Lo que el contrato trae llenado de entrada: sale del proyecto, de la ubicación y de lo que subió quien fue a medir.
+// Es solo el punto de partida: el vendedor lo corrige antes de dejarlo listo, y lo que guarda es lo que vale.
+function contratoAuto(p) {
+  const t = tomaDe(p), l = lugarDe(p);
+  const punto = s => { s = txt(s, 600); return s && !/[.!?…:;]$/.test(s) ? s + '.' : s; };
+  const partes = [[(TIPOS[p.tipo] || TIPOS.cocina) + ' a la medida', p.modelo, p.descripcion].map(punto).filter(Boolean).join(' ')];
+  if (t.medidas) partes.push('Medidas tomadas en la visita:\n' + t.medidas);
+  else if (p.medida) partes.push('Medida aproximada: ' + punto(p.medida));
+  if (t.notas) partes.push('Detalles anotados en la visita:\n' + t.notas);
+  return { nombre: p.cliente.nombre, domicilio: l.direccion, trabajo: txt(partes.join('\n\n'), 3000) };
+}
 function revisarContrato(p, quien) {
   const k = p.contrato; if (!k || !k.aceptado) return;
   if (k.aceptado.huella !== huellaContrato(p)) { k.aceptado = null; hist(p, quien, 'El contrato cambió después de aceptado: hay que pedirle al cliente que lo acepte de nuevo'); }
@@ -258,4 +269,4 @@ function vistaVisita(p, vend, ajustes) {
   };
 }
 
-module.exports = { FORMAS, formaDe, clausulasBase, clausulasOk, clausulasDe, mapaOk, lugarDe, tomaDe, vistaVisita, FOTOS_VISITA, llaveVisita, codigoVisita, codigoLimpio, puntoDelMapa, CLAVE, CLAVE_DATOS, ETAPAS, ETAPA_N, TIPOS, CONCEPTOS, METODOS, MODELOS, pesos, txt, entero, fotoOk, fechaOk, hist, cuentas, ponerEtapa, avanzarPorPago, huellaContrato, revisarContrato, registrarPago, aplicarPagoMP, letras, vistaCliente, llave: f => M.llaveTicket(f) };
+module.exports = { contratoAuto, FORMAS, formaDe, clausulasBase, clausulasOk, clausulasDe, mapaOk, lugarDe, tomaDe, vistaVisita, FOTOS_VISITA, llaveVisita, codigoVisita, codigoLimpio, puntoDelMapa, CLAVE, CLAVE_DATOS, ETAPAS, ETAPA_N, TIPOS, CONCEPTOS, METODOS, MODELOS, pesos, txt, entero, fotoOk, fechaOk, hist, cuentas, ponerEtapa, avanzarPorPago, huellaContrato, revisarContrato, registrarPago, aplicarPagoMP, letras, vistaCliente, llave: f => M.llaveTicket(f) };

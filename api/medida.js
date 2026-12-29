@@ -26,13 +26,13 @@ const TIPO_BIT = 'A la medida';
 const esAdmin = u => u.rol === 'admin';
 const puedeEntrar = u => u.rol === 'admin' || u.rol === 'vendedor';
 const mio = (u, p) => esAdmin(u) || p.vendedorId === u.id;
-const paraSistema = p => ({ ...p, k: L.llave(p.folio), kv: L.llaveVisita(p), cv: L.codigoVisita(p), lugar: L.lugarDe(p), toma: L.tomaDe(p), c: L.cuentas(p) });
+const paraSistema = p => ({ ...p, k: L.llave(p.folio), kv: L.llaveVisita(p), cv: L.codigoVisita(p), lugar: L.lugarDe(p), toma: L.tomaDe(p), auto: L.contratoAuto(p), c: L.cuentas(p) });
 const { pesos, txt } = L;
 const MAPA_MAL = 'La ubicación debe ser una liga de Google Maps o Waze. En el mapa toca «Compartir» y pega aquí la liga.';
 class Mal extends Error { constructor(status, mensaje) { super(mensaje); this.status = status; } }
 
 // Datos del negocio que van en el contrato. Los llena el administrador una vez; lo que falte sale como renglón en blanco.
-const DATOS = { razon: 120, rfc: 13, domicilio: 240, representante: 80, lugar: 80, cancelacion: 900 };
+const DATOS = { razon: 120, rfc: 13, domicilio: 240, representante: 80, lugar: 80, plazo: 80, cancelacion: 900 };
 const datosDe = b => Object.fromEntries(Object.entries(DATOS).map(([k, n]) => [k, txt(b && b[k], n)]));
 
 // Lo que se puede capturar de un proyecto. Solo entra lo que viene en la petición.
@@ -185,8 +185,11 @@ async function publicoGet(req, res, q) {
     if (!previa && !c.definitivo) return error(res, 400, 'El contrato estará listo cuando se confirme el precio final de tu proyecto.');
     if (!previa && !kk.listo) return error(res, 400, 'El contrato todavía no está listo. Escríbele a tu asesor.');
     const negocio = datosDe(await store.get(L.CLAVE_DATOS, {}));
+    // En la vista previa, lo que todavía no se ha escrito sale llenado con los datos del proyecto y de la visita.
+    // Al cliente solo le llega lo que el vendedor guardó.
+    const au = previa ? { ...L.contratoAuto(p), plazo: negocio.plazo } : {};
     out.documento = {
-      cliente: kk.nombre || p.cliente.nombre, tel: p.cliente.tel || '', domicilio: kk.domicilio || '', trabajo: kk.trabajo || '', plazo: kk.plazo || '', fecha: kk.fecha || '',
+      cliente: kk.nombre || p.cliente.nombre, tel: p.cliente.tel || '', domicilio: kk.domicilio || au.domicilio || '', trabajo: kk.trabajo || au.trabajo || '', plazo: kk.plazo || au.plazo || '', fecha: kk.fecha || '',
       negocio, vendedor: vend ? vend.nombre : (p.vendedorNombre || ''), clausulas: L.clausulasDe(p, negocio), previa,
       letras: { total: L.letras(c.total), visita: L.letras(c.visita), inicial: L.letras(c.inicial), final: L.letras(c.final) }
     };
@@ -356,7 +359,7 @@ async function privadoPost(req, res, b) {
         nota = 'Quitó un pago de ' + pesos(g.monto) + ' (' + (L.CONCEPTOS[g.concepto] || g.concepto) + ')' + de;
       } else if (ac === 'contrato') {
         const kk = p.contrato || {}, listo = !!b.listo;
-        const nuevo = { ...kk, domicilio: txt(b.domicilio, 240), trabajo: txt(b.trabajo, 1500), plazo: txt(b.plazo, 80), listo };
+        const nuevo = { ...kk, domicilio: txt(b.domicilio, 240), trabajo: txt(b.trabajo, 3000), plazo: txt(b.plazo, 80), listo, editado: ahora() };
         // El nombre con el que el cliente sale en el contrato, si es distinto al que se usa en el trato diario.
         if (b.nombre !== undefined) { const n = txt(b.nombre, 80); if (n && n !== p.cliente.nombre) nuevo.nombre = n; else delete nuevo.nombre; }
         if (listo && !L.cuentas(p).definitivo) throw new Mal(400, 'Primero guarda el precio final del proyecto');
