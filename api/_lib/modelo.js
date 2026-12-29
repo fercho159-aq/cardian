@@ -131,12 +131,31 @@ function elegirVendedor(usuarios, sucursal, leads) {
   if (sucursal) { const s = cand.filter(u => u.sucursal === sucursal); if (s.length) cand = s; }
   if (!cand.length) return null;
   if (leads && leads.length) {
-    const desde = Date.now() - 7 * 864e5;
-    const carga = id => leads.filter(l => l.vendedorId === id && new Date(l.creado) >= desde).length;
+    // Solo cuentan los leads de los últimos 7 días. Una fecha en el futuro (dato dañado) no cuenta: si contara,
+    // ese vendedor parecería saturado para siempre y todos los chats nuevos se irían con los demás.
+    const desde = Date.now() - 7 * 864e5, hasta = Date.now() + 864e5;
+    const carga = id => leads.filter(l => { const t = l.vendedorId === id ? Date.parse(l.creado) : NaN; return t >= desde && t <= hasta; }).length;
     const min = Math.min(...cand.map(u => carga(u.id)));
     cand = cand.filter(u => carga(u.id) === min);
   }
   return cand[Math.floor(Math.random() * cand.length)];
+}
+// Fechas dañadas por un error viejo: el servidor de WhatsApp mandaba la hora en milisegundos y se guardó como si
+// fueran segundos, así que quedaron en el año 58 mil. Esos leads se veían como «recién llegados» aunque fueran chats
+// viejos y descomponían el reparto. Dividir entre mil regresa la hora real. Devuelve true si corrigió algo.
+function fechaReal(iso) {
+  const t = Date.parse(iso), tope = Date.now() + 864e5;
+  if (!(t > tope)) return null; // la fecha está bien (o no es fecha)
+  const real = t / 1000;
+  return real > Date.parse('2020-01-01') && real <= tope ? new Date(real).toISOString() : '';
+}
+function sanarFechas(lead) {
+  let cambio = false;
+  const c = fechaReal(lead.creado);
+  if (c !== null) { lead.creado = c || ((lead.historial || [])[0] || {}).cuando || ahora(); cambio = true; }
+  const um = lead.ultimoMensaje;
+  if (um && um.cuando) { const r = fechaReal(um.cuando); if (r !== null) { um.cuando = r || lead.creado; cambio = true; } }
+  return cambio;
 }
 function nuevoLead(datos, vendedor, quien) {
   return {
@@ -168,4 +187,4 @@ function marcarSeg(L, paso, quien, hecho = true, auto = false) {
 // ¿El texto que se mandó trae información (una liga o un precio)?
 const esInfo = t => /https?:\/\/|cardianmuebles\.com|\$\s?\d/i.test(String(t || ''));
 
-module.exports = { D, cargarTienda, productosBase, calcular, retotalizar, leadCompro, folioNuevo, pagado, saldo, estadoPorPago, llaveTicket, nuevaVenta, elegirVendedor, nuevoLead, PASOS_SEG, PASO_N, marcarSeg, esInfo, ESTADOS_VENTA, ESTADOS_LEAD, ETAPAS, ORIGENES, ORIGENES_ADMIN };
+module.exports = { D, cargarTienda, productosBase, calcular, retotalizar, leadCompro, folioNuevo, pagado, saldo, estadoPorPago, llaveTicket, nuevaVenta, elegirVendedor, nuevoLead, sanarFechas, PASOS_SEG, PASO_N, marcarSeg, esInfo, ESTADOS_VENTA, ESTADOS_LEAD, ETAPAS, ORIGENES, ORIGENES_ADMIN };
