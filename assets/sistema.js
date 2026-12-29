@@ -193,15 +193,18 @@
   const opts = (list, val, vacio) => (vacio ? `<option value="">${vacio}</option>` : '') + list.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
 
   // ───────── modal genérico ─────────
+  // Con «encima» la ventana se abre sobre la que ya está abierta, sin cerrarla ni perder lo que tenga escrito.
   function modal(titulo, cuerpo, botones, opciones = {}) {
-    const root = $('#modal-root');
-    root.innerHTML = `<div class="modal" id="modal"><div class="box ${opciones.wide ? 'wide' : ''}"><header><h2>${titulo}</h2><button type="button" data-x aria-label="Cerrar">×</button></header><div class="body">${cuerpo}</div>${botones ? `<footer>${botones}</footer>` : ''}</div></div>`;
-    const m = $('#modal');
-    const cerrar = () => { root.innerHTML = ''; };
+    const viejo = $('#modal-root2'); if (viejo) viejo.remove();
+    let root = $('#modal-root');
+    if (opciones.encima) { root = document.createElement('div'); root.id = 'modal-root2'; document.body.appendChild(root); }
+    root.innerHTML = `<div class="modal" id="${opciones.encima ? 'modal2' : 'modal'}"><div class="box ${opciones.wide ? 'wide' : ''}"><header><h2>${titulo}</h2><button type="button" data-x aria-label="Cerrar">×</button></header><div class="body">${cuerpo}</div>${botones ? `<footer>${botones}</footer>` : ''}</div></div>`;
+    const m = root.firstElementChild;
+    const cerrar = () => { if (opciones.encima) root.remove(); else root.innerHTML = ''; };
     m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) cerrar(); });
     return { el: m, cerrar };
   }
-  const cerrarModal = () => { $('#modal-root').innerHTML = ''; };
+  const cerrarModal = () => { $('#modal-root').innerHTML = ''; const r2 = $('#modal-root2'); if (r2) r2.remove(); };
 
   // ───────── acceso ─────────
   // Ojito: cada campo de contraseña lleva un botón para ver u ocultar lo que se escribe.
@@ -955,17 +958,17 @@
     iva: c.iva ? k.iva : 0, total: k.total, fecha: c.fecha || '', nota: String(c.nota || '').trim()
   });
   // Dibuja la tarjeta (1080 de ancho; el alto depende de lo que lleve). Devuelve el canvas.
-  async function cotDibujar(d) {
+  async function cotDibujar(d, o = {}) {
     try { await Promise.all(['400 30px Poppins', '500 30px Poppins', '600 30px Poppins', '700 30px Poppins'].map(f => document.fonts.load(f))); } catch (e) { /* se dibuja con la letra del sistema */ }
     const img = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
     const [logo, ...fotos] = await Promise.all([img('/img/logo.png'), ...d.items.map(i => img(i.foto))]);
-    const W = 1080, M = 64, PAD = 44, lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = 2800 + d.items.length * 260;
+    const W = 1080, M = 64, PAD = 44, lienzo = document.createElement('canvas'); const K = o.k || 1; lienzo.width = W * K; lienzo.height = (2800 + d.items.length * 260) * K;
     const x = lienzo.getContext('2d'), F = (peso, tam) => `${peso} ${tam}px Poppins, "Segoe UI", sans-serif`;
     const TINTA = '#0d0c0a', ORO = '#d2ad58', CREMA = '#f3eadb', FONDO = '#f6f3ee', GRIS = '#6f685c', LINEA = '#e4ddd0', VERDE = '#2e7d4f', TENUE = '#a79d8a';
     const lineas = (txt, ancho) => { const out = []; let l = ''; for (const p of String(txt).split(/\s+/)) { const t = l ? l + ' ' + p : p; if (x.measureText(t).width > ancho && l) { out.push(l); l = p; } else l = t; } if (l) out.push(l); return out; };
     const cubrir = (im, dx, dy, dw, dh, r) => { const e = Math.max(dw / im.width, dh / im.height), sw = dw / e, sh = dh / e; x.save(); x.beginPath(); x.roundRect(dx, dy, dw, dh, r); x.clip(); x.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, dx, dy, dw, dh); x.restore(); };
     const espaciado = (t, e) => { try { x.letterSpacing = e; } catch (er) { /* navegador sin esa función */ } return t; };
-    x.fillStyle = FONDO; x.fillRect(0, 0, W, lienzo.height); x.textBaseline = 'alphabetic';
+    x.scale(K, K); x.fillStyle = FONDO; x.fillRect(0, 0, W, lienzo.height); x.textBaseline = 'alphabetic';
 
     // Encabezado
     const HEAD = 236; x.fillStyle = TINTA; x.fillRect(0, 0, W, HEAD);
@@ -1023,39 +1026,70 @@
     y += 30;
 
     // Pie
-    const PIE = 150; x.fillStyle = TINTA; x.fillRect(0, y, W, PIE);
+    const PIE = 150; if (o.minAlto && y + PIE < o.minAlto) y = o.minAlto - PIE;
+    x.fillStyle = TINTA; x.fillRect(0, y, W, PIE);
     const atiende = String(d.vendedor || '').trim();
     if (atiende) { x.fillStyle = TENUE; x.font = F(400, 23); x.fillText('Te atiende', M, y + 62); x.fillStyle = CREMA; x.font = F(600, 31); x.fillText(lineas(atiende, 430)[0], M, y + 104); }
     x.textAlign = 'right'; x.fillStyle = ORO; x.font = F(500, 29); x.fillText('cardianmuebles.com', W - M, y + 66); x.fillStyle = CREMA; x.font = F(400, 26); x.fillText('WhatsApp 33 4766 2784', W - M, y + 106); x.textAlign = 'left';
     y += PIE;
 
-    const fin = document.createElement('canvas'); fin.width = W; fin.height = Math.min(y, lienzo.height); fin.getContext('2d').drawImage(lienzo, 0, 0); return fin;
+    const fin = document.createElement('canvas'); fin.width = W * K; fin.height = Math.min(Math.round(y * K), lienzo.height); fin.getContext('2d').drawImage(lienzo, 0, 0); return fin;
   }
-  // Ventana con la imagen lista: compartir, copiar, descargar y el mensaje para el cliente.
-  function cotImagen(d, texto) {
+  // PDF de una sola hoja con la tarjeta adentro, hecho aquí mismo (sin librerías). La hoja mide lo que mide la tarjeta.
+  function pdfDeJpg(jpg, w, h, titulo) {
+    const cod = new TextEncoder(), partes = [], pos = []; let n = 0;
+    const pon = t => { const b = typeof t === 'string' ? cod.encode(t) : t; partes.push(b); n += b.length; };
+    const obj = (i, dic, datos) => { pos[i] = n; pon(i + ' 0 obj\n' + dic); if (datos) { pon('\nstream\n'); pon(datos); pon('\nendstream'); } pon('\nendobj\n'); };
+    const hex = s => 'FEFF' + Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).padStart(4, '0')).join('').toUpperCase();
+    const PW = 612, PH = Math.round(PW * h / w * 100) / 100, dibujo = cod.encode(`q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`);
+    pon('%PDF-1.4\n'); pon(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+    obj(4, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+    obj(5, `<< /Length ${dibujo.length} >>`, dibujo);
+    obj(6, `<< /Title <${hex(titulo)}> /Producer <${hex('Cardian Muebles')}> >>`);
+    const tabla = n;
+    pon('xref\n0 7\n0000000000 65535 f \n' + pos.slice(1).map(p => String(p).padStart(10, '0') + ' 00000 n \n').join(''));
+    pon(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${tabla}\n%%EOF\n`);
+    return new Blob(partes, { type: 'application/pdf' });
+  }
+  // Ventana con la tarjeta lista: compartir, copiar, descargar (en imagen o en PDF) y el mensaje para el cliente.
+  // o.dibujar hace la tarjeta (si no, la de «Cotizar y cobrar»); o.encima la abre sobre la ventana que ya está abierta.
+  function cotImagen(d, texto, o = {}) {
     const tel = d.tel && d.tel.length === 10 ? d.tel : '';
-    const archivo = 'Cotización Cardian Muebles' + (d.nombre ? ' - ' + d.nombre.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 40) : '') + '.jpg';
+    const dibujar = o.dibujar || (op => cotDibujar(d, op));
+    const base = 'Cotización Cardian Muebles' + (d.nombre ? ' - ' + d.nombre.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 40) : ''), archivo = base + '.jpg';
     const blobDe = (c, tipo, q) => new Promise(r => c.toBlob(r, tipo, q));
-    const puedeCompartir = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.png', { type: 'image/png' })] }));
+    const comparte = (nombre, tipo) => { try { return !!(navigator.canShare && window.File && navigator.canShare({ files: [new File([new Blob(['x'])], nombre, { type: tipo })] })); } catch (e) { return false; } };
+    const puedeCompartir = comparte('x.png', 'image/png'), puedePdf = puedeCompartir && comparte('x.pdf', 'application/pdf');
     const puedeCopiar = !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
-    modal('Cotización en imagen', `<div class="envio-prev"><div><img id="cotPrev" alt="Vista previa de la cotización"><div class="note" style="margin-top:8px;text-align:center" id="cotPrevNota">Preparando la imagen…</div></div>
+    modal('Cotización en imagen o PDF', `<div class="envio-prev"><div><img id="cotPrev" alt="Vista previa de la cotización"><div class="note" style="margin-top:8px;text-align:center" id="cotPrevNota">Preparando la imagen…</div></div>
       <div><div class="field"><label>Mensaje${d.nombre ? ' para ' + esc(d.nombre.split(' ')[0]) : ''}${tel ? ' · WhatsApp ' + tel : ''}</label><textarea class="input" id="cotMsg">${esc(texto)}</textarea></div>
         <div class="acts">
           ${puedeCompartir ? '<button type="button" class="btn wa" id="cotSh">Compartir imagen y mensaje por WhatsApp</button>' : ''}
+          ${puedePdf ? '<button type="button" class="btn" id="cotShPdf">Compartir en PDF</button>' : ''}
           ${puedeCopiar ? `<button type="button" class="btn ${puedeCompartir ? '' : 'gold'}" id="cotCpImg">Copiar imagen</button>` : ''}
-          <button type="button" class="btn" id="cotDl">Descargar imagen</button>
+          <div class="cot-dl"><button type="button" class="btn" id="cotDl">Descargar imagen</button><button type="button" class="btn" id="cotDlPdf">Descargar PDF</button></div>
           ${tel ? `<a class="btn ${puedeCompartir ? '' : 'wa'}" id="cotWa" target="_blank" rel="noopener">Abrir WhatsApp del cliente con el mensaje</a>` : ''}
           <button type="button" class="btn" id="cotCpTxt">Copiar mensaje</button>
         </div>
-        <p class="note" style="margin-top:10px">${puedeCompartir ? 'En el celular, «Compartir» manda la imagen y el mensaje juntos: elige WhatsApp y al cliente.' : 'En computadora: dale «Copiar imagen» y pégala en el chat del cliente con Ctrl+V. También puedes descargarla y adjuntarla.'}</p></div></div>`, '', { wide: true });
-    const lista = cotDibujar(d).then(c => { const im = $('#cotPrev'); if (im) { im.src = c.toDataURL('image/jpeg', 0.9); $('#cotPrevNota').textContent = 'Imagen lista para WhatsApp'; } return c; });
+        <p class="note" style="margin-top:10px">${puedeCompartir ? 'En el celular, «Compartir» manda la imagen y el mensaje juntos: elige WhatsApp y al cliente. El PDF sirve para quien la quiere guardar o imprimir.' : 'En computadora: dale «Copiar imagen» y pégala en el chat del cliente con Ctrl+V. También puedes descargarla en imagen o en PDF y adjuntarla.'}</p></div></div>`, '', { wide: true, encima: !!o.encima });
+    const lista = dibujar({}).then(c => { const im = $('#cotPrev'); if (im) { im.src = c.toDataURL('image/jpeg', 0.9); $('#cotPrevNota').textContent = 'Lista para mandar en imagen o en PDF'; } return c; });
     lista.catch(() => { const n = $('#cotPrevNota'); if (n) n.textContent = 'No se pudo hacer la imagen. Usa «Copiar mensaje».'; });
+    // El PDF se deja hecho desde antes: en el celular «Compartir» tiene que salir en el mismo toque.
+    let pdfListo = null;
+    const pdf = () => pdfListo || (pdfListo = dibujar({ k: 1.5, minAlto: 1398 }).then(async c => pdfDeJpg(new Uint8Array(await (await blobDe(c, 'image/jpeg', 0.9)).arrayBuffer()), c.width, c.height, base)).catch(e => { pdfListo = null; throw e; }));
+    lista.then(() => pdf()).catch(() => { /* se vuelve a intentar al pedirlo */ });
+    const bajar = (b, nombre) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
     const txt = () => $('#cotMsg').value;
     const wa = $('#cotWa'); if (wa) { const act = () => { wa.href = waLink(tel, txt()); }; act(); $('#cotMsg').oninput = act; }
     $('#cotCpTxt').onclick = () => copiar(txt(), 'Mensaje copiado: pégalo en WhatsApp');
-    $('#cotDl').onclick = async () => { try { const b = await blobDe(await lista, 'image/jpeg', 0.92); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = archivo; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } catch (e) { toast('No se pudo descargar la imagen'); } };
+    $('#cotDl').onclick = async () => { try { bajar(await blobDe(await lista, 'image/jpeg', 0.92), archivo); } catch (e) { toast('No se pudo descargar la imagen'); } };
+    $('#cotDlPdf').onclick = async () => { try { bajar(await pdf(), base + '.pdf'); } catch (e) { toast('No se pudo hacer el PDF; descarga la imagen'); } };
     const cp = $('#cotCpImg'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': lista.then(c => blobDe(c, 'image/png')) })]); toast('Imagen copiada: pégala en el chat con Ctrl+V'); } catch (e) { toast('No se pudo copiar; descarga la imagen'); } };
     const sh = $('#cotSh'); if (sh) sh.onclick = async () => { try { const b = await blobDe(await lista, 'image/jpeg', 0.92); const file = new File([b], archivo, { type: 'image/jpeg' }); if (!navigator.canShare({ files: [file] })) throw new Error('no'); await navigator.share({ files: [file], text: txt(), title: 'Cotización Cardian Muebles' }); } catch (e) { if (!e || e.name !== 'AbortError') toast('No se pudo compartir; descarga la imagen'); } };
+    const shp = $('#cotShPdf'); if (shp) shp.onclick = async () => { try { const file = new File([await pdf()], base + '.pdf', { type: 'application/pdf' }); if (!navigator.canShare({ files: [file] })) throw new Error('no'); await navigator.share({ files: [file], text: txt(), title: 'Cotización Cardian Muebles' }); } catch (e) { if (!e || e.name !== 'AbortError') toast('No se pudo compartir; descarga el PDF'); } };
   }
 
   // ── Cotizaciones guardadas: cada cotización que se manda (en imagen o en texto) queda en la lista de abajo.
@@ -2535,6 +2569,113 @@
       ${fila('Por cobrar', fmt(c.saldo), 't')}</div>`;
   }
 
+  // ── La cotización de un proyecto en una tarjeta (imagen o PDF), para el cliente que no puede abrir la liga.
+  // Lleva lo mismo que el cliente ve en su liga; nada de la ubicación ni de las notas internas.
+  const medFechaLarga = s => { if (!s) return ''; const hora = s.length > 10, d = new Date(hora ? s : s + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }) + (hora ? ', ' + d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : ''); };
+  // El mensaje del cliente sin el párrafo de la liga: acompaña a la imagen o al PDF.
+  function medMensajeSinLiga(p) {
+    const url = medLiga(p), n = (p.cliente.nombre || '').split(' ')[0];
+    const t = medMensaje(p).split('\n\n').filter(x => !x.includes(url)).join('\n\n');
+    return t || `Hola${n ? ' ' + n : ''}, te comparto la cotización de tu ${(MED_TIPO[p.tipo] || 'Proyecto').toLowerCase()} a la medida en Cardian Muebles.`;
+  }
+  async function medDibujar(p, o = {}) {
+    try { await Promise.all(['400 30px Poppins', '500 30px Poppins', '600 30px Poppins', '700 30px Poppins'].map(f => document.fonts.load(f))); } catch (e) { /* se dibuja con la letra del sistema */ }
+    const img = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+    const [logo, foto] = await Promise.all([img('/img/logo.png'), img(p.foto ? '/' + p.foto : '')]);
+    const c = p.c, K = o.k || 1, W = 1080, M = 64, PAD = 44, ALTO = Math.max(3400, (o.minAlto || 0) + 200), lienzo = document.createElement('canvas'); lienzo.width = W * K; lienzo.height = ALTO * K;
+    const x = lienzo.getContext('2d'), F = (peso, tam) => `${peso} ${tam}px Poppins, "Segoe UI", sans-serif`;
+    const TINTA = '#0d0c0a', ORO = '#d2ad58', CREMA = '#f3eadb', FONDO = '#f6f3ee', GRIS = '#6f685c', LINEA = '#e4ddd0', VERDE = '#2e7d4f', TENUE = '#a79d8a';
+    const lineas = (txt, ancho) => { const out = []; let l = ''; for (const pal of String(txt).split(/\s+/)) { const t = l ? l + ' ' + pal : pal; if (x.measureText(t).width > ancho && l) { out.push(l); l = pal; } else l = t; } if (l) out.push(l); return out; };
+    const cubrir = (im, dx, dy, dw, dh, r) => { const e = Math.max(dw / im.width, dh / im.height), sw = dw / e, sh = dh / e; x.save(); x.beginPath(); x.roundRect(dx, dy, dw, dh, r); x.clip(); x.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, dx, dy, dw, dh); x.restore(); };
+    const espaciado = (t, e) => { try { x.letterSpacing = e; } catch (er) { /* navegador sin esa función */ } return t; };
+    x.scale(K, K); x.fillStyle = FONDO; x.fillRect(0, 0, W, ALTO); x.textBaseline = 'alphabetic';
+
+    // Encabezado
+    const HEAD = 236; x.fillStyle = TINTA; x.fillRect(0, 0, W, HEAD);
+    if (logo) { const lh = 128, lw = lh * logo.width / logo.height; x.drawImage(logo, M, (HEAD - lh) / 2, lw, lh); }
+    x.textAlign = 'right'; x.fillStyle = ORO; x.font = F(600, 26); x.fillText(espaciado(c.definitivo ? 'COTIZACIÓN' : 'COTIZACIÓN ESTIMADA', '7px'), W - M + 7, 96); espaciado('', '0px');
+    x.fillStyle = CREMA; x.font = F(400, 27); x.fillText(new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }), W - M, 140);
+    x.fillStyle = TENUE; x.font = F(400, 24); x.fillText('Proyecto ' + p.folio, W - M, 180);
+    x.textAlign = 'left';
+    let y = HEAD + 78;
+    const nombre = String(p.cliente.nombre || '').trim();
+    if (nombre) {
+      x.fillStyle = GRIS; x.font = F(500, 23); x.fillText(espaciado('PREPARADA PARA', '5px'), M, y); espaciado('', '0px'); y += 60;
+      x.fillStyle = TINTA; x.font = F(600, 52); for (const l of lineas(nombre, W - 2 * M).slice(0, 2)) { x.fillText(l, M, y); y += 62; }
+      y -= 14;
+    } else { x.fillStyle = TINTA; x.font = F(600, 52); x.fillText('Tu cotización', M, y + 18); y += 66; }
+
+    // Foto del modelo
+    if (foto) { const h = Math.round((W - 2 * M) * 0.62); cubrir(foto, M, y, W - 2 * M, h, 30); y += h + 38; x.fillStyle = GRIS; x.font = F(400, 22); x.fillText('Foto de referencia: tu proyecto se fabrica a la medida de tu espacio.', M + 4, y); y += 34; }
+
+    // Tarjeta: qué es el proyecto y sus cuentas. Primero se arman los renglones para saber cuánto mide.
+    const cx = M + PAD, cw = W - 2 * M - 2 * PAD, B = [];
+    const texto = (t, fuente, color, salto, max) => { x.font = fuente; const ls = lineas(t, cw).slice(0, max); B.push({ alto: ls.length * salto, pinta: yy => { x.font = fuente; x.fillStyle = color; ls.forEach((l, i) => x.fillText(l, cx, yy + salto * (i + 1) - Math.round(salto * 0.28))); } }); };
+    const hueco = h => B.push({ alto: h, pinta: () => {} });
+    const raya = (color, grosor) => B.push({ alto: 2, pinta: yy => { x.strokeStyle = color || LINEA; x.lineWidth = grosor || 2; x.beginPath(); x.moveTo(cx, yy); x.lineTo(cx + cw, yy); x.stroke(); } });
+    const fila = (a, sub, b, op = {}) => B.push({ alto: sub || op.pagado ? 94 : 62, pinta: yy => {
+      x.fillStyle = op.fuerte ? TINTA : GRIS; x.font = F(op.fuerte ? 600 : 400, 30); x.fillText(a, cx, yy + 42);
+      if (sub) { x.fillStyle = TENUE; x.font = F(400, 23); x.fillText(sub, cx, yy + 76); }
+      x.textAlign = 'right'; x.fillStyle = op.color || TINTA; x.font = F(op.fuerte ? 600 : 500, 30); x.fillText(b, cx + cw, yy + 42);
+      if (op.pagado) { x.fillStyle = VERDE; x.font = F(500, 23); x.fillText('✓ Pagado', cx + cw, yy + 76); }
+      x.textAlign = 'left';
+    } });
+    const grande = (a, b) => B.push({ alto: 100, pinta: yy => { x.fillStyle = TINTA; x.font = F(600, 38); x.fillText(a, cx, yy + 66); x.textAlign = 'right'; x.font = F(700, 60); x.fillText(b, cx + cw, yy + 70); x.textAlign = 'left'; } });
+    texto((MED_TIPO[p.tipo] || 'Proyecto') + ' a la medida', F(600, 38), TINTA, 50, 2);
+    if (p.modelo) texto(p.modelo, F(500, 30), TINTA, 44, 2);
+    if (p.descripcion) texto(p.descripcion, F(400, 27), GRIS, 38, 6);
+    if (p.medida) texto('Medida aproximada: ' + p.medida, F(400, 27), GRIS, 38, 2);
+    hueco(22); raya(); hueco(8);
+    if (!c.definitivo) {
+      grande('Precio estimado', fmt(p.estimado));
+      fila('Visita para tomar medidas', c.visita ? 'Se descuenta de tu pedido' : 'Sin costo', c.visita ? fmt(c.visita) : 'Gratis', { pagado: c.visita > 0 && c.faltaVisita <= 0 });
+      hueco(10);
+      texto('Es un precio aproximado, calculado con la medida que nos diste. El precio final se confirma después de la visita, ya con las medidas exactas. *Precios sin IVA.', F(400, 24), GRIS, 34, 5);
+    } else {
+      if (c.iva) { fila('Precio', '', fmt(c.base)); fila('IVA 16 %', '', fmt(c.iva)); }
+      grande('Precio final', fmt(c.total));
+      hueco(10); raya(); hueco(8);
+      if (c.aCuenta) fila('Visita', 'Ya pagada: se toma a cuenta', '−' + fmt(c.aCuenta), { color: VERDE });
+      else if (c.visita) fila('Visita para tomar medidas', 'Se descuenta de tu pedido', fmt(c.visita));
+      fila('Pago inicial (50 %)', 'Con este pago empieza la fabricación', fmt(c.inicial), { pagado: c.faltaInicial <= 0 });
+      fila('Pago final', 'Se paga en la entrega e instalación', fmt(c.final), { pagado: c.faltaFinal <= 0 });
+      if (c.saldo > 0) { hueco(8); raya(TINTA, 3); fila('Por pagar', '', fmt(c.saldo), { fuerte: true }); }
+      hueco(6);
+      texto(c.iva ? 'El total ya incluye el IVA.' : '*Precios sin IVA.', F(400, 24), GRIS, 34, 2);
+    }
+    const altoTarjeta = PAD + B.reduce((s, b) => s + b.alto, 0) + PAD - 10;
+    x.fillStyle = '#fff'; x.beginPath(); x.roundRect(M, y, W - 2 * M, altoTarjeta, 30); x.fill(); x.strokeStyle = LINEA; x.lineWidth = 2; x.stroke();
+    let yy = y + PAD - 8; B.forEach(b => { b.pinta(yy); yy += b.alto; });
+    y += altoTarjeta + 36;
+
+    // La fecha de la visita o de la entrega y la nota para el cliente, igual que en su liga
+    const ie = ['estimado', 'visita', 'medidas', 'fabricacion', 'instalacion', 'terminado'].indexOf(p.etapa);
+    const fv = ie <= 1 ? medFechaLarga(p.fechaVisita) : '', fen = ie >= 2 && ie < 5 ? medFechaLarga(p.fechaEntrega) : '', fe = fv ? 'Tu visita: ' + fv : fen ? 'Entrega estimada: ' + fen : '';
+    if (fe) { x.fillStyle = TINTA; x.font = F(500, 29); for (const l of lineas(fe, W - 2 * M).slice(0, 2)) { x.fillText(l, M, y + 26); y += 42; } y += 12; }
+    const nota = String(p.notaCliente || '').trim();
+    if (nota) { x.fillStyle = GRIS; x.font = F(400, 27); for (const l of lineas(nota, W - 2 * M).slice(0, 5)) { x.fillText(l, M, y + 26); y += 40; } y += 10; }
+    if (fe || nota) y += 16;
+
+    // Lo que incluye
+    const f = medForma(p), enLinea = MED.mp && (f === 'linea' || f === 'cualquiera');
+    x.font = F(500, 23); const chips = ['Directo de fábrica', 'Fabricación e instalación', 'Garantía de 6 meses', ...(enLinea ? ['Paga a meses según tu tarjeta'] : [])].map(t => ({ t, w: x.measureText(t).width + 52 }));
+    const renglones = []; let ren = [], ancho = 0;
+    chips.forEach(ch => { if (ren.length && ancho + ch.w + 14 > W - 2 * M) { renglones.push({ ren, ancho }); ren = []; ancho = 0; } ancho += ch.w + (ren.length ? 14 : 0); ren.push(ch); });
+    if (ren.length) renglones.push({ ren, ancho });
+    renglones.forEach(r => { let px = (W - r.ancho) / 2; r.ren.forEach(ch => { x.fillStyle = '#fff'; x.beginPath(); x.roundRect(px, y, ch.w, 54, 27); x.fill(); x.strokeStyle = LINEA; x.lineWidth = 2; x.stroke(); x.fillStyle = GRIS; x.textAlign = 'center'; x.font = F(500, 23); x.fillText(ch.t, px + ch.w / 2, y + 35); x.textAlign = 'left'; px += ch.w + 14; }); y += 68; });
+    y += 30;
+
+    // Pie
+    const PIE = 150; if (o.minAlto && y + PIE < o.minAlto) y = o.minAlto - PIE;
+    x.fillStyle = TINTA; x.fillRect(0, y, W, PIE);
+    const atiende = String(p.vendedorNombre || nombreU(p.vendedorId) || '').trim();
+    if (atiende) { x.fillStyle = TENUE; x.font = F(400, 23); x.fillText('Te atiende', M, y + 62); x.fillStyle = CREMA; x.font = F(600, 31); x.fillText(lineas(atiende, 430)[0], M, y + 104); }
+    x.textAlign = 'right'; x.fillStyle = ORO; x.font = F(500, 29); x.fillText('cardianmuebles.com', W - M, y + 66); x.fillStyle = CREMA; x.font = F(400, 26); x.fillText('WhatsApp 33 4766 2784', W - M, y + 106); x.textAlign = 'left';
+    y += PIE;
+
+    const fin = document.createElement('canvas'); fin.width = W * K; fin.height = Math.min(Math.round(y * K), lienzo.height); fin.getContext('2d').drawImage(lienzo, 0, 0); return fin;
+  }
+
   function vistaMedida() {
     if (MED.de !== S.yo.id) Object.assign(MED, { de: S.yo.id, lista: null, leido: 0, hecho: null });
     medCargar();
@@ -2795,9 +2936,9 @@
               <div class="note" style="margin-top:4px">${esc([p.modelo, p.descripcion].filter(Boolean).join(' · ') || 'Sin descripción')}${p.medida ? ' · Medida aproximada: ' + esc(p.medida) : ''}</div>
               <button type="button" class="link" id="mdEdit" style="margin-top:6px;font-size:13px">Editar cliente, ubicación, modelo o foto</button></div></div>
             <div class="box" style="margin-bottom:12px;border-color:var(--gold)"><h2 style="font-size:14px">Liga del cliente</h2>
-              <p class="note" style="margin:-6px 0 0">En esta liga el cliente ve su cotización y cómo va su proyecto, paga con Mercado Pago, descarga sus recibos y acepta el contrato. Es la misma de principio a fin.</p>
+              <p class="note" style="margin:-6px 0 0">En esta liga el cliente ve su cotización y cómo va su proyecto, paga con Mercado Pago, descarga sus recibos y acepta el contrato. Es la misma de principio a fin. Si el cliente no puede abrir ligas, mándale la cotización con «Descargar imagen o PDF».</p>
               <div class="cot-url"><input class="input" id="mdUrl" readonly value="${esc(url)}"><button type="button" class="btn gold sm" id="mdCop">Copiar liga</button></div>
-              <div class="cot-acc">${p.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(p.cliente.tel, msg)}">Enviar por WhatsApp</a>` : ''}<button type="button" class="btn sm" id="mdMsg">Copiar mensaje</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(url)}">Ver como la ve el cliente</a></div>
+              <div class="cot-acc">${p.cliente.tel ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(p.cliente.tel, msg)}">Enviar por WhatsApp</a>` : ''}<button type="button" class="btn sm" id="mdMsg">Copiar mensaje</button><a class="btn sm" target="_blank" rel="noopener" href="${esc(url)}">Ver como la ve el cliente</a><button type="button" class="btn sm" id="mdImg">Descargar imagen o PDF</button></div>
               <pre class="cot-msg">${esc(msg)}</pre>${MED.mp ? '' : '<p class="note" style="margin:8px 0 0">Mercado Pago no está conectado: el cliente verá la opción de escribir por WhatsApp para pagar.</p>'}</div>
             <div class="box" style="margin-bottom:12px"><h2 style="font-size:14px">Visita para tomar medidas</h2>
               <p class="note" style="margin:-6px 0 10px">Guarda la ubicación del cliente y mándale la liga a quien va a medir. La abre en su celular, sin contraseña: ve al cliente y cómo llegar, y ahí mismo llena las medidas, sus notas y las fotos. El cliente no ve esta parte.</p>
@@ -2903,6 +3044,7 @@
       $('#mdUrl').onclick = e => e.target.select();
       $('#mdCop').onclick = () => copiar(url, 'Liga copiada: pégala en el chat del cliente');
       $('#mdMsg').onclick = () => copiar(msg, 'Mensaje copiado: pégalo en WhatsApp');
+      $('#mdImg').onclick = () => cotImagen({ nombre: p.cliente.nombre || '', tel: String(p.cliente.tel || '').replace(/\D/g, '') }, medMensajeSinLiga(p), { dibujar: op => medDibujar(p, op), encima: true });
       $$('#mdDesc button').forEach(b => b.onclick = () => $$('#mdDesc button').forEach(x => x.classList.toggle('on', x === b)));
       $('#mdCuentas').onclick = () => {
         const est = num($('#mdEst').value), pre = num($('#mdPre').value);

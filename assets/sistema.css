@@ -150,6 +150,7 @@ body.sys{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;m
 .envio-prev img{width:100%;border-radius:10px;box-shadow:0 10px 30px -12px rgba(0,0,0,.4)}
 .envio-prev textarea{min-height:170px;font-size:13.5px}
 .envio-prev .acts{display:grid;gap:8px;margin-top:10px}
+.cot-dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:700px){.envio-prev{grid-template-columns:1fr}.envio-prev img{max-width:280px;margin:0 auto}}
 .badge.origen{background:var(--surface-2);color:var(--muted)}
 /* Lead que llegó a la página de pago del sitio sin pagar (o con pedido sin pago) */
