@@ -52,6 +52,9 @@
   .pagar:disabled{opacity:.65;cursor:progress}
   .pagar:focus-visible,.btn:focus-visible{outline:3px solid #7f6020;outline-offset:2px}
   .metodos{font-size:12.5px;color:var(--muted);text-align:center;margin:10px 6px 0}
+  .forma{background:#fff;border:1px solid var(--line);border-left:4px solid var(--gold-deep);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .forma b{display:block;font-size:15.5px;font-weight:600;line-height:1.25}
+  .forma span{display:block;font-size:13.5px;color:var(--muted);margin-top:3px}
   .mp-seg{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
   .mp-seg img{height:40px;width:auto;flex:none;display:block}
   .mp-seg b{display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:600;line-height:1.25}
@@ -199,9 +202,16 @@
     if (c.sigue) {
       var txt = { visita: ['Visita para tomar medidas', 'Vamos a tu casa a medir tu espacio. Lo que pagues de la visita se descuenta de tu pedido.'], inicial: ['Pago inicial (50 %)', 'Con este pago empezamos a fabricar tu proyecto.'], final: ['Pago final', 'Es lo que resta de tu proyecto y se paga en la entrega e instalación. Si prefieres, puedes pagarlo desde ahora.'] }[c.sigue];
       var etiqueta = 'Pagar ' + fmt(c.montoSigue);
-      paso = '<div class="sigue"><small>Lo que sigue</small><b>' + txt[0] + '</b><div class="m num">' + fmt(c.montoSigue) + '</div><p>' + txt[1] + '</p></div>' + (d.mp
+      // Cómo se acordó este pago con el asesor: en línea (botón de Mercado Pago), en efectivo o por transferencia.
+      var forma = d.formaPago || 'linea', fuera = forma === 'efectivo' || forma === 'transferencia';
+      var comoPaga = forma === 'efectivo'
+        ? ['Este pago es en efectivo', { visita: 'Se paga el día de la visita, a quien va a tomar las medidas.', inicial: 'Se paga en efectivo, como lo acordaste con tu asesor.', final: 'Se paga en efectivo en la entrega e instalación.' }[c.sigue]]
+        : ['Este pago es por transferencia', 'Tu asesor te comparte los datos de la cuenta por WhatsApp.'];
+      var acordado = '<div class="forma"><b>' + comoPaga[0] + '</b><span>' + comoPaga[1] + ' En cuanto se registre, aquí mismo verás tu recibo.</span></div>' +
+        (forma === 'transferencia' ? '<a class="btn ink" style="margin:0 0 12px" href="' + wa(tel, 'Hola, quiero hacer por transferencia el pago de mi proyecto a la medida ' + d.folio + ' (' + txt[0] + ', ' + fmt(c.montoSigue) + '). ¿Me compartes los datos de la cuenta?') + '" target="_blank" rel="noopener">' + WA_SVG + 'Pedir los datos de la cuenta</a>' : '');
+      paso = '<div class="sigue"><small>Lo que sigue</small><b>' + txt[0] + '</b><div class="m num">' + fmt(c.montoSigue) + '</div><p>' + txt[1] + '</p></div>' + (fuera ? acordado : d.mp
         ? '<div class="mp-seg"><img src="/img/mercado-pago.png" alt="Mercado Pago" width="630" height="180"><div><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>Compra segura con Mercado Pago</b><span>Tu pago va protegido. Nunca vemos ni guardamos los datos de tu tarjeta.</span></div></div>' +
-          '<div id="err"></div><button type="button" class="pagar" id="pagar">' + etiqueta + '</button><p class="metodos">Pagas en Mercado Pago con tarjeta de crédito o débito, en OXXO o con tu saldo. Paga a meses según tu tarjeta. También puedes pagar en efectivo con tu asesor.</p>'
+          '<div id="err"></div><button type="button" class="pagar" id="pagar">' + etiqueta + '</button><p class="metodos">Pagas en Mercado Pago con tarjeta de crédito o débito, en OXXO o con tu saldo. Paga a meses según tu tarjeta. ' + (forma === 'cualquiera' ? 'Si prefieres, también puedes pagarlo en efectivo' + (c.sigue === 'visita' ? ' el día de la visita' : ' con tu asesor') + '.' : 'También puedes pagar en efectivo con tu asesor.') + '</p>'
         : '<div class="aviso warn">Para hacer este pago, escríbenos por WhatsApp y te damos los datos.</div>');
     } else if (!c.definitivo) {
       paso = '<div class="sigue"><small>Lo que sigue</small><b>Tu visita y el precio final</b><p>Después de la visita te confirmamos el precio final y aquí mismo podrás hacer tu pago inicial para empezar la fabricación.</p></div>';

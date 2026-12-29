@@ -4,6 +4,7 @@ Disallow: /ticket
 Disallow: /mi-proyecto
 Disallow: /recibo
 Disallow: /contrato
+Disallow: /visita
 Disallow: /api/
 Disallow: /checkout
 Disallow: /carrito

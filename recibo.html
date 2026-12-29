@@ -74,7 +74,7 @@
       <div class="monto"><small>Recibimos</small><b>${fmt(g.monto)}</b><span>(${esc(g.letras)})</span></div>
       <div class="sec" style="border-top:0;padding-top:16px"><h3>Recibimos de</h3><div>${esc(g.cliente)}</div>${g.tel ? `<small>WhatsApp ${esc(g.tel)}</small>` : ''}</div>
       <div class="sec"><h3>Por concepto de</h3><div>${esc(g.conceptoN)}</div><small>Proyecto ${esc(d.folio)} · ${esc(d.tipoN)} a la medida${d.modelo ? ' · ' + esc(d.modelo) : ''}</small></div>
-      <div class="sec"><h3>Forma de pago</h3><div>${esc(g.metodoN)}${g.ref ? ' · ' + esc(g.ref) : ''}</div><small>${g.metodo === 'mercado-pago' ? 'Pago en línea confirmado por Mercado Pago' : 'Recibió: ' + esc(g.quien || 'Cardian Muebles')}</small><div style="margin-top:8px"><span class="pagado">Pagado</span></div></div>
+      <div class="sec"><h3>Forma de pago</h3><div>${esc(g.metodoN)}${g.ref ? ' · ' + esc(g.ref) : ''}</div><small>${g.metodo === 'mercado-pago' ? 'Pago en línea confirmado por Mercado Pago' : 'Recibió: ' + esc(g.recibio || 'Cardian Muebles')}</small><div style="margin-top:8px"><span class="pagado">Pagado</span></div></div>
       <div class="sec"><h3>Tu proyecto</h3>${cuenta}</div>
     </div>
     <div class="foot">Este recibo ampara únicamente el pago indicado. No es un comprobante fiscal.${c.iva ? '' : ' *Precios sin IVA.'}<br>Cardian Muebles · WhatsApp 33 4766 2784 · cardianmuebles.com</div>

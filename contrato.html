@@ -74,7 +74,8 @@
   const o = (s, raya) => s ? esc(s) : (raya || RAYA);           // dato del contrato o renglón para llenarlo a mano
   const fechaLarga = s => { const d = s ? new Date(s.length === 10 ? s + 'T12:00:00' : s) : new Date(); return (isNaN(d) ? new Date() : d).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }); };
   if (!f || !k) { el.innerHTML = '<div class="vacio">A esta liga le falta información. Pide que te la manden de nuevo.</div>'; return; }
-  const url = '/api/medida?doc=contrato&f=' + encodeURIComponent(f) + '&k=' + encodeURIComponent(k);
+  // «previa=1» la usa el sistema: quien tiene sesión ve el contrato antes de compartirlo. Sin sesión no cambia nada.
+  const url = '/api/medida?doc=contrato&f=' + encodeURIComponent(f) + '&k=' + encodeURIComponent(k) + (q.get('previa') ? '&previa=1' : '');
   let d;
   try { const r = await fetch(url); d = await r.json(); if (!r.ok) throw new Error(d.error || 'No se pudo abrir el contrato'); }
   catch (e) { el.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; return; }
@@ -83,17 +84,20 @@
     const x = d.documento, c = d.cuentas, n = x.negocio || {}, K = d.contrato || {};
     const proveedor = n.razon || 'Cardian Muebles';
     const enFinal = c.descVisita === 'final';
-    const cancelacion = n.cancelacion || 'Por tratarse de un trabajo fabricado a la medida, si EL CLIENTE cancela una vez iniciada la fabricación, el pago inicial se aplicará a cubrir los materiales y el trabajo ya realizados. La visita de medición no es reembolsable una vez realizada. Si EL PROVEEDOR no pudiera cumplir por causas propias, devolverá a EL CLIENTE las cantidades que haya pagado.';
+    // Las cuatro primeras cláusulas salen de las cuentas del proyecto; las demás llegan del sistema (estándar o editadas para este proyecto).
+    const ORD = ['PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA', 'NOVENA', 'DÉCIMA', 'DÉCIMA PRIMERA', 'DÉCIMA SEGUNDA', 'DÉCIMA TERCERA', 'DÉCIMA CUARTA', 'DÉCIMA QUINTA', 'DÉCIMA SEXTA'];
+    const clausulas = (x.clausulas || []).map((cl, i) => `<p><b>${ORD[i + 4] || 'CLÁUSULA ' + (i + 5)}.${cl.t ? ' ' + esc(cl.t).replace(/\.$/, '') + '.' : ''}</b> ${esc(cl.x).replace(/\n/g, '<br>')}</p>`).join('\n          ');
     document.title = 'Contrato ' + d.folio + ' · Cardian Muebles';
     const filas = [];
     if (c.visita) filas.push(`<tr><td>Visita de medición<small>${c.faltaVisita <= 0 ? 'Ya pagada. ' : ''}Se toma a cuenta del precio y se descuenta del pago ${enFinal ? 'final' : 'inicial'}.</small></td><td>${pesos(c.visita)}</td></tr>`);
     filas.push(`<tr><td>Pago inicial (50 %)${c.aCuenta && !enFinal ? ', ya descontada la visita' : ''}<small>Al aceptar este contrato. Con este pago inicia la fabricación.<br>(${esc(x.letras.inicial)})</small></td><td>${pesos(c.inicial)}</td></tr>`);
     filas.push(`<tr><td>Pago final${c.aCuenta && enFinal ? ', ya descontada la visita' : ''}<small>A la entrega e instalación del proyecto.<br>(${esc(x.letras.final)})</small></td><td>${pesos(c.final)}</td></tr>`);
     filas.push(`<tr class="t"><td>Precio total del proyecto${c.iva ? ' (IVA incluido)' : ''}</td><td>${pesos(c.total)}</td></tr>`);
-    const puedeAceptar = K.listo && !K.aceptado && d.estado !== 'cancelado';
+    const puedeAceptar = K.listo && !K.aceptado && d.estado !== 'cancelado' && !x.previa;
+    const avisoPrevia = !x.previa ? '' : '<div class="aviso warn no-print"><b>Vista previa para el equipo.</b> ' + (!c.definitivo ? 'Todavía no hay precio final: los montos son los del precio estimado y el cliente aún no puede ver este contrato.' : !K.listo ? 'El cliente todavía no lo ve: aparece en su liga cuando lo dejes listo desde el sistema.' : K.aceptado ? 'El cliente ya lo aceptó.' : 'Ya está en la liga del cliente, falta que lo acepte.') + ' Para cambiar algo, regresa al proyecto en el sistema.</div>';
     el.innerHTML = `
-    <div class="barra no-print"><button class="btn ink" onclick="print()">Guardar PDF o imprimir</button><a class="btn" href="/mi-proyecto?f=${encodeURIComponent(f)}&k=${encodeURIComponent(k)}">Volver a mi proyecto</a></div>
-    ${d.estado === 'cancelado' ? '<div class="aviso err no-print">Este proyecto fue cancelado.</div>' : !K.listo ? '<div class="aviso warn no-print">Borrador: este contrato todavía no está marcado como listo, así que el cliente aún no lo ve en su liga ni puede aceptarlo.</div>' : ''}
+    <div class="barra no-print"><button class="btn ink" onclick="print()">Guardar PDF o imprimir</button>${x.previa ? '' : `<a class="btn" href="/mi-proyecto?f=${encodeURIComponent(f)}&k=${encodeURIComponent(k)}">Volver a mi proyecto</a>`}</div>
+    ${d.estado === 'cancelado' ? '<div class="aviso err no-print">Este proyecto fue cancelado.</div>' : x.previa ? avisoPrevia : !K.listo ? '<div class="aviso warn no-print">Borrador: este contrato todavía no está marcado como listo, así que el cliente aún no lo ve en su liga ni puede aceptarlo.</div>' : ''}
     <div class="hoja">
       <div class="head"><img src="/img/logo.png" alt="Cardian Muebles"><div><b>Proyecto ${esc(d.folio)}</b>${esc(fechaLarga(x.fecha))}</div></div>
       <div class="body">
@@ -113,11 +117,7 @@
           <table>${filas.join('')}</table>
           <p>Los pagos pueden hacerse en efectivo, por transferencia o en línea con Mercado Pago. Por cada pago EL PROVEEDOR entregará a EL CLIENTE un recibo.</p>
           <p><b>CUARTA. Plazo.</b> EL PROVEEDOR entregará e instalará el proyecto en un plazo estimado de <b>${o(x.plazo, '________________')}</b>, contado a partir de que reciba el pago inicial y queden aprobados el diseño y las medidas. El plazo puede ajustarse por cambios que solicite EL CLIENTE, por falta de acceso al domicilio o por causas ajenas a EL PROVEEDOR, de lo cual se dará aviso oportuno a EL CLIENTE.</p>
-          <p><b>QUINTA. Cambios.</b> Cualquier cambio en las medidas, el diseño, los colores o los acabados que EL CLIENTE solicite después de aceptar este contrato deberá acordarse por escrito y puede modificar el precio y el plazo.</p>
-          <p><b>SEXTA. Instalación.</b> EL CLIENTE se compromete a permitir el acceso al domicilio en la fecha acordada y a tener el espacio libre y listo para la instalación. Salvo que se indique lo contrario en la cláusula primera, el proyecto no incluye obra civil, plomería, electricidad, gas ni electrodomésticos.</p>
-          <p><b>SÉPTIMA. Garantía.</b> El proyecto tiene una garantía de 6 meses contra defectos de fabricación y de instalación, contados a partir de la fecha de instalación. La garantía no cubre daños por uso inadecuado, humedad o golpes, ni modificaciones o reparaciones hechas por terceros.</p>
-          <p><b>OCTAVA. Cancelación.</b> ${esc(cancelacion)}</p>
-          <p><b>NOVENA. Aclaraciones.</b> Para cualquier aclaración, EL CLIENTE puede comunicarse con EL PROVEEDOR por WhatsApp al 33 4766 2784. Para la interpretación y el cumplimiento de este contrato, las partes se someten a la Procuraduría Federal del Consumidor en la vía administrativa y, en su caso, a los tribunales competentes de ${o(n.lugar, '____________________')}.</p>
+          ${clausulas}
           <p>Leído este contrato y enteradas las partes de su contenido, lo aceptan${n.lugar ? ' en ' + esc(n.lugar) : ''} el ${esc(fechaLarga(x.fecha))}.</p>
         </div>
         ${K.aceptado ? `<div class="sello"><b>✓ Aceptado en línea por ${esc(K.aceptado.nombre)}</b>El ${esc(new Date(K.aceptado.cuando).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' }))}, desde la liga personal del proyecto ${esc(d.folio)}.</div>` : ''}
